@@ -29,7 +29,6 @@ namespace SurvivalTerminal.Rendering
         {
             _spriteRenderer = GetComponent<SpriteRenderer>();
             _propertyBlock = new MaterialPropertyBlock();
-            ApplyFlash(0f, defaultFlashColor);
         }
 
         private void Update()

@@ -12,6 +12,8 @@ namespace SurvivalTerminal.Editor
         private const string SpritesRoot = "Assets/_Project/Art/Sprites/";
         private const string Textures3DRoot = "Assets/_Project/Art/Textures3D/";
 
+        public override uint GetVersion() => 2;
+
         private void OnPreprocessTexture()
         {
             if (string.IsNullOrEmpty(assetPath))
@@ -29,7 +31,7 @@ namespace SurvivalTerminal.Editor
             }
         }
 
-        private static void ConfigureSpriteTexture(TextureImporter importer, string path)
+        public static void ConfigureSpriteTexture(TextureImporter importer, string path)
         {
             importer.filterMode = FilterMode.Point;
             importer.textureCompression = TextureImporterCompression.Uncompressed;
@@ -52,18 +54,25 @@ namespace SurvivalTerminal.Editor
                 return;
             }
 
-            importer.textureType = TextureImporterType.Sprite;
-            if (importer.spriteImportMode != SpriteImportMode.Multiple)
-            {
-                importer.spriteImportMode = SpriteImportMode.Single;
-            }
             bool isIcon = path.Contains("/Icons/");
-            importer.spritePixelsPerUnit = isIcon ? 32f : 64f;
+            float ppu = isIcon ? 32f : 64f;
+
+            importer.textureType = TextureImporterType.Sprite;
+            importer.spriteImportMode = SpriteImportMode.Single;
+            importer.spritePixelsPerUnit = ppu;
             importer.alphaIsTransparency = true;
             importer.wrapMode = TextureWrapMode.Clamp;
 
             var settings = new TextureImporterSettings();
             importer.ReadTextureSettings(settings);
+            settings.spriteMode = (int)SpriteImportMode.Single;
+            settings.spritePixelsPerUnit = ppu;
+            settings.alphaIsTransparency = true;
+            settings.filterMode = FilterMode.Point;
+            settings.mipmapEnabled = false;
+            settings.wrapMode = TextureWrapMode.Clamp;
+            settings.npotScale = TextureImporterNPOTScale.None;
+            settings.spriteMeshType = SpriteMeshType.FullRect;
             if (isIcon)
             {
                 settings.spriteAlignment = (int)SpriteAlignment.Center;
@@ -74,8 +83,8 @@ namespace SurvivalTerminal.Editor
                 settings.spriteAlignment = (int)SpriteAlignment.BottomCenter;
                 settings.spritePivot = new Vector2(0.5f, 0f);
             }
-            settings.spriteMeshType = SpriteMeshType.FullRect;
             importer.SetTextureSettings(settings);
+            importer.spriteImportMode = SpriteImportMode.Single;
         }
 
         private static void Configure3DTexture(TextureImporter importer, string path)

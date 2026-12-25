@@ -42,6 +42,9 @@ namespace SurvivalTerminal.Editor
             {
                 AssignPostProcessData(rendererData);
             }
+            var rendererSO = new SerializedObject(rendererData);
+            SetIntIfExists(rendererSO, "m_DepthPrimingMode", 0); // Disabled for WebGL/mobile compatibility
+            rendererSO.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(rendererData);
 
             var urpAsset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(PipelineAssetPath);
@@ -98,6 +101,7 @@ namespace SurvivalTerminal.Editor
         public static void BuildWebGL()
         {
             Debug.Log("[CIBuild] Starting Unity WebGL build...");
+            PlayerSettings.colorSpace = ColorSpace.Linear;
             EnsureURPPipelineConfigured(isMobileTarget: true);
             M0SandboxSceneBuilder.BuildSandboxScene(mobileFriendlyPostProcess: true);
             RegisterSandboxSceneInBuildSettings();
@@ -105,7 +109,6 @@ namespace SurvivalTerminal.Editor
             PlayerSettings.companyName = "SurvivalTerminal";
             PlayerSettings.productName = "Survival Terminal";
             PlayerSettings.bundleVersion = "0.3.0-m3";
-            PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
 
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
@@ -131,14 +134,14 @@ namespace SurvivalTerminal.Editor
         public static void BuildAndroid()
         {
             Debug.Log("[CIBuild] Starting Unity Android APK build...");
+            PlayerSettings.colorSpace = ColorSpace.Linear;
             EnsureURPPipelineConfigured(isMobileTarget: true);
             M0SandboxSceneBuilder.BuildSandboxScene(mobileFriendlyPostProcess: true);
             RegisterSandboxSceneInBuildSettings();
 
             PlayerSettings.companyName = "SurvivalTerminal";
             PlayerSettings.productName = "Survival Terminal";
-            PlayerSettings.bundleVersion = "0.1.0-m0";
-            PlayerSettings.colorSpace = ColorSpace.Linear;
+            PlayerSettings.bundleVersion = "0.3.0-m3";
 
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.survivalterminal.game");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);

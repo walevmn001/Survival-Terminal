@@ -56,11 +56,13 @@ namespace SurvivalTerminal.Editor
                 }
             }
 
-            int wiredCount = 0;
+            int worldSpriteCount = 0;
+            int iconCount = 0;
+            var expectedSprites = new List<string>();
             foreach (string guid in texGuids)
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
-                if (!path.EndsWith(".png") || path.EndsWith("_Normal.png") || path.EndsWith("_Emission.png") || path.Contains("/Icons/"))
+                if (!path.EndsWith(".png") || path.EndsWith("_Normal.png") || path.EndsWith("_Emission.png"))
                 {
                     continue;
                 }
@@ -68,19 +70,32 @@ namespace SurvivalTerminal.Editor
                 var importer = AssetImporter.GetAtPath(path) as TextureImporter;
                 if (importer == null) continue;
 
-                string dir = Path.GetDirectoryName(path)?.Replace("\\", "/");
-                string stem = Path.GetFileNameWithoutExtension(path);
-                var secondary = new List<SecondarySpriteTexture>();
+                HD2DAssetImportPostprocessor.ConfigureSpriteTexture(importer, path);
 
-                var normalTex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/{stem}_Normal.png");
-                if (normalTex != null) secondary.Add(new SecondarySpriteTexture { name = "_NormalMap", texture = normalTex });
+                bool isIcon = path.Contains("/Icons/");
+                if (!isIcon)
+                {
+                    string dir = Path.GetDirectoryName(path)?.Replace("\\", "/");
+                    string stem = Path.GetFileNameWithoutExtension(path);
+                    var secondary = new List<SecondarySpriteTexture>();
 
-                var emissionTex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/{stem}_Emission.png");
-                if (emissionTex != null) secondary.Add(new SecondarySpriteTexture { name = "_EmissionMap", texture = emissionTex });
+                    var normalTex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/{stem}_Normal.png");
+                    if (normalTex != null) secondary.Add(new SecondarySpriteTexture { name = "_NormalMap", texture = normalTex });
 
-                importer.secondarySpriteTextures = secondary.ToArray();
+                    var emissionTex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{dir}/{stem}_Emission.png");
+                    if (emissionTex != null) secondary.Add(new SecondarySpriteTexture { name = "_EmissionMap", texture = emissionTex });
+
+                    importer.secondarySpriteTextures = secondary.ToArray();
+                    worldSpriteCount++;
+                }
+                else
+                {
+                    iconCount++;
+                }
+
+                EditorUtility.SetDirty(importer);
                 importer.SaveAndReimport();
-                wiredCount++;
+                expectedSprites.Add(path);
             }
 
             if (AssetDatabase.IsValidFolder(Textures3DRoot))
@@ -94,7 +109,24 @@ namespace SurvivalTerminal.Editor
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log($"[M0 Builder] Reimported & wired {wiredCount} HD-2D sprite(s).");
+
+            var missingSprites = new List<string>();
+            foreach (string spritePath in expectedSprites)
+            {
+                if (AssetDatabase.LoadAssetAtPath<Sprite>(spritePath) == null)
+                {
+                    missingSprites.Add(spritePath);
+                }
+            }
+
+            if (missingSprites.Count > 0 || worldSpriteCount == 0 || iconCount == 0)
+            {
+                string err = $"[M0 Builder] Sprite validation failed (world={worldSpriteCount}, icons={iconCount}, missing={missingSprites.Count}): {string.Join(", ", missingSprites)}";
+                Debug.LogError(err);
+                throw new System.InvalidOperationException(err);
+            }
+
+            Debug.Log($"[M0 Builder] Reimported, wired & verified {worldSpriteCount} world sprite(s) and {iconCount} icon(s).");
         }
 
         [MenuItem("Survival Terminal/M0-M3: Build Full Sandbox Scene", priority = 20)]
@@ -110,6 +142,11 @@ namespace SurvivalTerminal.Editor
             EnsureFolder(ScenesRoot);
 
             ReimportAndWireAllSprites();
+
+            // Create empty scene BEFORE loading/creating content ScriptableObjects so NewScene()'s
+            // UnloadUnusedAssets() never evicts catalog SOs prior to SerializedObject wiring.
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
             M1ContentCatalog catalog = M1ContentAssetBuilder.BuildOrUpdateAllContentAssets();
 
             Material matSprite = CreateOrUpdateLitSpriteMaterial();
@@ -118,8 +155,6 @@ namespace SurvivalTerminal.Editor
             Material matObelisk = CreateOrUpdateObeliskMaterial();
             Material matScrapWood = CreateOrUpdateScrapWoodMaterial();
             VolumeProfile volumeProfile = CreateOrUpdateVolumeProfile(mobileFriendlyPostProcess);
-
-            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             var envRoot = new GameObject("Environment");
             var lightingRoot = new GameObject("Lighting & Atmosphere");
@@ -270,11 +305,86 @@ namespace SurvivalTerminal.Editor
             // Bake initial NavMesh so wild & tamed dinos path around ruins/walls immediately!
             navSurface.BuildNavMesh();
 
+            ValidateBuiltSceneOrThrow(scene, matSprite, gridManager, player, dinosRoot);
+
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, SandboxScenePath);
             AssetDatabase.SaveAssets();
 
             Debug.Log("[SceneBuilder] M0–M3 Sandbox scene saved cleanly with baked NavMesh.");
+        }
+
+        private static void ValidateBuiltSceneOrThrow(Scene scene, Material matSprite, GridManager gridManager, GameObject player, GameObject dinosRoot)
+        {
+            if (matSprite == null || matSprite.shader == null || matSprite.shader.name != "SurvivalTerminal/HD2D_LitSprite")
+            {
+                throw new System.InvalidOperationException($"[SceneBuilder] Invalid sprite material/shader: {(matSprite != null && matSprite.shader != null ? matSprite.shader.name : "null")}");
+            }
+
+            int totalSpriteRenderers = 0;
+            var nullSpriteNames = new List<string>();
+            foreach (GameObject root in scene.GetRootGameObjects())
+            {
+                foreach (SpriteRenderer sr in root.GetComponentsInChildren<SpriteRenderer>(includeInactive: true))
+                {
+                    totalSpriteRenderers++;
+                    if (sr.sprite == null)
+                    {
+                        nullSpriteNames.Add(sr.transform.parent != null ? $"{sr.transform.parent.name}/{sr.name}" : sr.name);
+                    }
+                }
+            }
+            if (nullSpriteNames.Count > 0 || totalSpriteRenderers < 30)
+            {
+                throw new System.InvalidOperationException(
+                    $"[SceneBuilder] SpriteRenderer validation failed (total={totalSpriteRenderers}, null={nullSpriteNames.Count}): {string.Join(", ", nullSpriteNames)}");
+            }
+
+            if (gridManager == null || gridManager.Catalog == null || gridManager.Catalog.Length < 7)
+            {
+                throw new System.InvalidOperationException($"[SceneBuilder] GridManager catalog invalid (count={(gridManager != null && gridManager.Catalog != null ? gridManager.Catalog.Length : -1)}).");
+            }
+            for (int i = 0; i < gridManager.Catalog.Length; i++)
+            {
+                if (gridManager.Catalog[i] == null)
+                {
+                    throw new System.InvalidOperationException($"[SceneBuilder] GridManager catalog[{i}] is null.");
+                }
+            }
+
+            var inv = player.GetComponent<InventorySystem>();
+            var invSO = new SerializedObject(inv);
+            SerializedProperty startProp = invSO.FindProperty("startingItems");
+            if (startProp == null || startProp.arraySize < 13)
+            {
+                throw new System.InvalidOperationException($"[SceneBuilder] Player startingItems invalid (count={(startProp != null ? startProp.arraySize : -1)}).");
+            }
+            for (int i = 0; i < startProp.arraySize; i++)
+            {
+                var itemSO = startProp.GetArrayElementAtIndex(i).FindPropertyRelative("item").objectReferenceValue as ItemDataSO;
+                if (itemSO == null || itemSO.Icon == null)
+                {
+                    throw new System.InvalidOperationException($"[SceneBuilder] startingItems[{i}] is null or missing Icon ({(itemSO != null ? itemSO.Id : "null")}).");
+                }
+            }
+
+            DinoController[] dinos = dinosRoot.GetComponentsInChildren<DinoController>(includeInactive: true);
+            if (dinos.Length == 0)
+            {
+                throw new System.InvalidOperationException("[SceneBuilder] No DinoController instances found under Dinosaurs.");
+            }
+            foreach (DinoController d in dinos)
+            {
+                var dSO = new SerializedObject(d);
+                var sp = dSO.FindProperty("species").objectReferenceValue as DinoSpeciesSO;
+                var dSr = d.GetComponentInChildren<SpriteRenderer>();
+                if (sp == null || dSr == null || dSr.sprite == null)
+                {
+                    throw new System.InvalidOperationException($"[SceneBuilder] Dino '{d.name}' has null species or null sprite.");
+                }
+            }
+
+            Debug.Log($"[SceneBuilder] VALIDATION PASSED: {totalSpriteRenderers} SpriteRenderers, {gridManager.Catalog.Length} buildables, {startProp.arraySize} starting items, {dinos.Length} dinos, shader={matSprite.shader.name}.");
         }
 
         private static void BuildRuinsAndCover(Transform parent, Material matRuin, Material matSprite)

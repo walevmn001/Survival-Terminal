@@ -38,7 +38,6 @@ Shader "SurvivalTerminal/HD2D_LitSprite"
 
         // Shared across every pass for SRP Batcher compatibility.
         CBUFFER_START(UnityPerMaterial)
-            float4 _MainTex_ST;
             half4 _Color;
             half4 _EmissionColor;
             half _EmissionIntensity;
@@ -110,12 +109,12 @@ Shader "SurvivalTerminal/HD2D_LitSprite"
                 VertexPositionInputs posInputs = GetVertexPositionInputs(IN.positionOS.xyz);
 
                 float3 safeNormalOS = length(IN.normalOS) > 0.001 ? IN.normalOS : float3(0.0, 0.0, -1.0);
-                float4 safeTangentOS = length(IN.tangentOS.xyz) > 0.001 ? IN.tangentOS : float4(1.0, 0.0, 0.0, 1.0);
+                float4 safeTangentOS = length(IN.tangentOS.xyz) > 0.001 ? IN.tangentOS : float4(1.0, 0.0, 0.0, -1.0);
                 VertexNormalInputs normInputs = GetVertexNormalInputs(safeNormalOS, safeTangentOS);
 
                 OUT.positionCS = posInputs.positionCS;
                 OUT.positionWS = posInputs.positionWS;
-                OUT.uv = TRANSFORM_TEX(IN.uv, _MainTex);
+                OUT.uv = IN.uv;
                 OUT.color = IN.color;
                 OUT.normalWS = normInputs.normalWS;
                 OUT.tangentWS = half4(normInputs.tangentWS, safeTangentOS.w * GetOddNegativeScale());
@@ -123,7 +122,7 @@ Shader "SurvivalTerminal/HD2D_LitSprite"
                 return OUT;
             }
 
-            half4 ForwardFragment(Varyings IN, FRONT_FACE_TYPE frontFace : FRONT_FACE_SEMANTIC) : SV_Target
+            half4 ForwardFragment(Varyings IN) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(IN);
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(IN);
@@ -131,8 +130,9 @@ Shader "SurvivalTerminal/HD2D_LitSprite"
                 half4 texSample = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uv) * _Color * IN.color;
                 clip(texSample.a - _AlphaCutoff);
 
-                half faceSign = IS_FRONT_VFACE(frontFace, 1.0h, -1.0h);
-                half3 geomNormalWS = normalize(IN.normalWS) * faceSign;
+                half3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
+                half3 geomNormalWS = normalize(IN.normalWS);
+                if (dot(geomNormalWS, viewDirWS) < 0.0h) geomNormalWS = -geomNormalWS;
                 half3 tangentWS = normalize(IN.tangentWS.xyz);
                 half3 bitangentWS = cross(geomNormalWS, tangentWS) * IN.tangentWS.w;
                 half3x3 tangentToWorld = half3x3(tangentWS, bitangentWS, geomNormalWS);
@@ -149,7 +149,7 @@ Shader "SurvivalTerminal/HD2D_LitSprite"
                 inputData.positionWS = IN.positionWS;
                 inputData.positionCS = IN.positionCS;
                 inputData.normalWS = normalWS;
-                inputData.viewDirectionWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
+                inputData.viewDirectionWS = viewDirWS;
                 inputData.shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
                 inputData.fogCoord = InitializeInputDataFog(float4(IN.positionWS, 1.0), IN.fogCoord);
                 inputData.bakedGI = SampleSH(normalWS);
@@ -166,6 +166,9 @@ Shader "SurvivalTerminal/HD2D_LitSprite"
                 surfaceData.occlusion = 1.0h;
 
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);
+                Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.shadowMask);
+                half backNdotL = saturate(dot(-normalWS, mainLight.direction));
+                color.rgb += albedo * mainLight.color * (backNdotL * mainLight.shadowAttenuation * mainLight.distanceAttenuation * 0.42h);
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
                 color.a = 1.0h;
                 return color;
@@ -238,7 +241,7 @@ Shader "SurvivalTerminal/HD2D_LitSprite"
                 #endif
 
                 OUT.positionCS = positionCS;
-                OUT.uv = TRANSFORM_TEX(IN.uv, _MainTex);
+                OUT.uv = IN.uv;
                 OUT.alphaMul = _Color.a * IN.color.a;
                 return OUT;
             }
@@ -292,7 +295,7 @@ Shader "SurvivalTerminal/HD2D_LitSprite"
                 UNITY_SETUP_INSTANCE_ID(IN);
                 UNITY_TRANSFER_INSTANCE_ID(IN, OUT);
                 OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
-                OUT.uv = TRANSFORM_TEX(IN.uv, _MainTex);
+                OUT.uv = IN.uv;
                 OUT.alphaMul = _Color.a * IN.color.a;
                 return OUT;
             }
@@ -349,20 +352,19 @@ Shader "SurvivalTerminal/HD2D_LitSprite"
 
                 float3 safeNormalOS = length(IN.normalOS) > 0.001 ? IN.normalOS : float3(0.0, 0.0, -1.0);
                 OUT.positionCS = TransformObjectToHClip(IN.positionOS.xyz);
-                OUT.uv = TRANSFORM_TEX(IN.uv, _MainTex);
+                OUT.uv = IN.uv;
                 OUT.normalWS = TransformObjectToWorldNormal(safeNormalOS);
                 OUT.alphaMul = _Color.a * IN.color.a;
                 return OUT;
             }
 
-            half4 DepthNormalsFragment(Varyings IN, FRONT_FACE_TYPE frontFace : FRONT_FACE_SEMANTIC) : SV_Target
+            half4 DepthNormalsFragment(Varyings IN) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(IN);
                 half alpha = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, IN.uv).a * IN.alphaMul;
                 clip(alpha - _AlphaCutoff);
 
-                half faceSign = IS_FRONT_VFACE(frontFace, 1.0h, -1.0h);
-                half3 normalWS = NormalizeNormalPerPixel(IN.normalWS * faceSign);
+                half3 normalWS = NormalizeNormalPerPixel(IN.normalWS);
                 return half4(normalWS, 0.0h);
             }
             ENDHLSL

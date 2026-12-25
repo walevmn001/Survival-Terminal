@@ -279,6 +279,12 @@ namespace SurvivalTerminal.Editor
                 AssetDatabase.CreateAsset(asset, path);
             }
             Sprite icon = AssetDatabase.LoadAssetAtPath<Sprite>($"{IconsRoot}/{iconName}.png");
+            if (icon == null)
+            {
+                string msg = $"[Content] Missing icon Sprite at {IconsRoot}/{iconName}.png";
+                Debug.LogError(msg);
+                throw new System.InvalidOperationException(msg);
+            }
             asset.Initialize(id, displayName, shortCode, description, icon, accentColor, category, maxStack, weight,
                 hpRestore, staminaRestore, hungerRestore, hydrationRestore, radReduction,
                 toolType, harvestPower, weaponDamage, stationToPlace);
@@ -348,6 +354,12 @@ namespace SurvivalTerminal.Editor
             {
                 asset = ScriptableObject.CreateInstance<DinoSpeciesSO>();
                 AssetDatabase.CreateAsset(asset, path);
+            }
+            if (spr == null)
+            {
+                string msg = $"[Content] Missing dino Sprite for {id}";
+                Debug.LogError(msg);
+                throw new System.InvalidOperationException(msg);
             }
             asset.Initialize(id, label, kind, temp, spr, scale, color, hp, torpor, dmg, speed, sprint, weight,
                 favFood, tameDuration, mountable, harvestKind, harvestMult, skillKind, skillName, skillCd, skillDmg);

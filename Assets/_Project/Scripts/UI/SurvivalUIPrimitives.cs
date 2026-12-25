@@ -25,7 +25,11 @@ namespace SurvivalTerminal.UI
 
         public static Font LoadBuiltinFont()
         {
-            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            Font font = Resources.Load<Font>("Fonts/SurvivalUI_Font");
+            if (font == null)
+            {
+                font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            }
             if (font == null)
             {
                 font = Resources.GetBuiltinResource<Font>("Arial.ttf");

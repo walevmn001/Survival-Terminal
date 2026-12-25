@@ -62,7 +62,12 @@ namespace SurvivalTerminal.UI
         private int _presetIndex;
         private bool _sprintActive;
 
+        private CanvasScaler _canvasScaler;
         private RectTransform _safeAreaRoot;
+        private RectTransform _topControlsRect;
+        private RectTransform _squadRect;
+        private RectTransform _hotbarContainerRect;
+        private RectTransform _buildStripRect;
         private Rect _lastSafeArea;
         private Vector2Int _lastScreenSize;
         private Font _font;
@@ -287,10 +292,10 @@ namespace SurvivalTerminal.UI
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 100;
 
-            var scaler = canvasGO.AddComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1280f, 720f);
-            scaler.matchWidthOrHeight = 0.5f;
+            _canvasScaler = canvasGO.AddComponent<CanvasScaler>();
+            _canvasScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            _canvasScaler.referenceResolution = new Vector2(1280f, 720f);
+            _canvasScaler.matchWidthOrHeight = 0.5f;
             canvasGO.AddComponent<GraphicRaycaster>();
 
             // World-space projected overlay layer (behind HUD buttons, hosts damage numbers & HP/Torpor bars)
@@ -386,6 +391,7 @@ namespace SurvivalTerminal.UI
             var rightBar = new GameObject("TopControls", typeof(RectTransform), typeof(HorizontalLayoutGroup));
             rightBar.transform.SetParent(parent, false);
             var rightRect = rightBar.GetComponent<RectTransform>();
+            _topControlsRect = rightRect;
             rightRect.anchorMin = new Vector2(1f, 1f);
             rightRect.anchorMax = new Vector2(1f, 1f);
             rightRect.pivot = new Vector2(1f, 1f);
@@ -454,6 +460,7 @@ namespace SurvivalTerminal.UI
             var box = new GameObject("SquadHUD", typeof(RectTransform), typeof(VerticalLayoutGroup));
             box.transform.SetParent(parent, false);
             var boxRect = box.GetComponent<RectTransform>();
+            _squadRect = boxRect;
             boxRect.anchorMin = new Vector2(1f, 1f);
             boxRect.anchorMax = new Vector2(1f, 1f);
             boxRect.pivot = new Vector2(1f, 1f);
@@ -587,6 +594,7 @@ namespace SurvivalTerminal.UI
             container.transform.SetParent(parent, false);
             _hotbarContainerObj = container;
             var cRect = container.GetComponent<RectTransform>();
+            _hotbarContainerRect = cRect;
             cRect.anchorMin = new Vector2(0.5f, 0f);
             cRect.anchorMax = new Vector2(0.5f, 0f);
             cRect.pivot = new Vector2(0.5f, 0f);
@@ -667,6 +675,7 @@ namespace SurvivalTerminal.UI
             var strip = SurvivalUIPrimitives.CreatePanel("BuildModeStrip", parent, _roundedSprite,
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
                 new Vector2(-10f, 14f), new Vector2(610f, 74f), SurvivalUIPrimitives.PanelDark);
+            _buildStripRect = strip;
             _buildStripObj = strip.gameObject;
 
             var layout = strip.gameObject.AddComponent<HorizontalLayoutGroup>();
@@ -1008,6 +1017,30 @@ namespace SurvivalTerminal.UI
             _safeAreaRoot.anchorMax = new Vector2(safe.xMax / Screen.width, safe.yMax / Screen.height);
             _safeAreaRoot.offsetMin = Vector2.zero;
             _safeAreaRoot.offsetMax = Vector2.zero;
+
+            bool isPortrait = Screen.height > Screen.width;
+            if (_canvasScaler != null)
+            {
+                _canvasScaler.referenceResolution = isPortrait ? new Vector2(960f, 1600f) : new Vector2(1280f, 720f);
+                _canvasScaler.matchWidthOrHeight = isPortrait ? 0f : 0.5f;
+            }
+            if (_topControlsRect != null)
+            {
+                _topControlsRect.localScale = isPortrait ? new Vector3(0.88f, 0.88f, 1f) : Vector3.one;
+            }
+            if (_squadRect != null)
+            {
+                _squadRect.anchoredPosition = isPortrait ? new Vector2(-14f, -66f) : new Vector2(-16f, -64f);
+            }
+            if (_hotbarContainerRect != null)
+            {
+                _hotbarContainerRect.anchoredPosition = isPortrait ? new Vector2(0f, 232f) : new Vector2(-10f, 14f);
+            }
+            if (_buildStripRect != null)
+            {
+                _buildStripRect.anchoredPosition = isPortrait ? new Vector2(0f, 232f) : new Vector2(-10f, 14f);
+                _buildStripRect.localScale = isPortrait ? new Vector3(0.92f, 0.92f, 1f) : Vector3.one;
+            }
         }
     }
 }
