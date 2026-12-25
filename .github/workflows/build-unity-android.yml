@@ -1,0 +1,77 @@
+name: Build Unity Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Đăng file .apk lên GitHub Releases (latest-android) để tải 1 chạm trên điện thoại"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Unity Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: unity-android-library-${{ hashFiles('Packages/manifest.json') }}
+          restore-keys: |
+            unity-android-library-
+
+      - name: Setup Unity 6 (Android)
+        uses: buildalon/unity-setup@v3
+        with:
+          unity-version: '6000.0.x'
+          build-targets: 'Android'
+          cache-installation: true
+
+      - name: Activate Unity Personal License
+        uses: buildalon/activate-unity-license@v3
+        with:
+          license: 'personal'
+          username: ${{ secrets.UNITY_USERNAME }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+
+      - name: Build Unity Android APK (M0 Sandbox)
+        shell: bash
+        run: |
+          "$UNITY_EDITOR_PATH" \
+            -batchmode \
+            -nographics \
+            -quit \
+            -projectPath "$GITHUB_WORKSPACE" \
+            -buildTarget Android \
+            -executeMethod SurvivalTerminal.Editor.CIBuildPipeline.BuildAndroid \
+            -logFile -
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SurvivalTerminal-Android-APK
+          path: Builds/Android/SurvivalTerminal.apk
+          retention-days: 14
+
+      - name: Publish rolling pre-release on GitHub Releases
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          TAG="latest-android"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Builds/Android/SurvivalTerminal.apk --clobber
+          else
+            gh release create "$TAG" Builds/Android/SurvivalTerminal.apk \
+              --prerelease \
+              --title "Survival Terminal — Latest Android Test Build" \
+              --notes "Bản build Unity M0 mới nhất từ GitHub Actions (commit ${{ github.sha }}). Tải file SurvivalTerminal.apk về điện thoại Android để cài và chơi thử."
+          fi

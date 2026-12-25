@@ -1,0 +1,1924 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Survival Terminal — HD-2D M0 Mobile Demo</title>
+  <style>
+    :root {
+      --background: #0c131d;
+      --card: #121c2a;
+      --foreground: #e8f1f8;
+      --muted-foreground: #94a8bd;
+      --border: #2a3c52;
+      --primary: #22e5ff;
+      --primary-foreground: #07131c;
+      --secondary: #1e2d40;
+      --secondary-foreground: #dce8f3;
+      --accent: #ff7a2f;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+    }
+    #app { position: relative; width: 100dvw; height: 100dvh; overflow: hidden; background: var(--background); }
+    #glCanvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .hidden { display: none !important; }
+    .flex { display: flex !important; }
+    #fallback {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 24px; text-align: center; background: var(--background);
+    }
+    .fallback-card { max-width: 360px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); padding: 20px; }
+    .fallback-card h1 { margin: 0 0 8px; font-size: 16px; text-wrap: balance; }
+    .fallback-card p { margin: 0; font-size: 12px; color: var(--muted-foreground); text-wrap: pretty; }
+    header {
+      position: absolute; left: 0; right: 0; top: 0; z-index: 20;
+      display: flex; flex-direction: column; gap: 6px; pointer-events: none;
+      padding-top: max(8px, env(safe-area-inset-top, 0px));
+      padding-left: max(10px, env(safe-area-inset-left, 0px));
+      padding-right: max(10px, env(safe-area-inset-right, 0px));
+    }
+    .top-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .top-right { display: flex; align-items: center; gap: 6px; pointer-events: auto; }
+    .hud-chip {
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      background: rgba(18, 28, 42, 0.82);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--foreground);
+    }
+    .brand { pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 12px; font-weight: 600; }
+    .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--accent); display: inline-block; }
+    #phaseBadge {
+      background: var(--secondary); color: var(--secondary-foreground);
+      padding: 2px 6px; border-radius: 6px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; font-weight: 500;
+    }
+    #fpsLabel { padding: 10px 8px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, monospace; font-variant-numeric: tabular-nums; color: var(--muted-foreground); }
+    .compact-btn {
+      min-width: 44px; min-height: 44px; padding: 0 12px; font-size: 12px; font-weight: 600;
+      border-radius: 9px; border: 1px solid var(--border); background: var(--secondary); color: var(--secondary-foreground);
+      cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    }
+    .compact-btn.primary { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+    #lightingPanel {
+      pointer-events: auto; display: none; flex-wrap: wrap; align-items: center; gap: 8px;
+      padding: 8px 12px; border-radius: 12px; font-size: 12px;
+    }
+    #lightingPanel.flex { display: flex !important; }
+    #lightingPanel label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 150px; color: var(--muted-foreground); }
+    #timeSlider { width: 100%; accent-color: var(--primary); }
+    .btn-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    #statusToast {
+      pointer-events: none; align-self: center; border-radius: 999px; border: 1px solid var(--border);
+      background: rgba(18, 28, 42, 0.78); padding: 4px 12px; font-size: 12px; color: var(--muted-foreground);
+      transition: opacity 280ms ease;
+    }
+    footer {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 20;
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; pointer-events: none;
+      padding-bottom: max(14px, env(safe-area-inset-bottom, 0px));
+      padding-left: max(14px, env(safe-area-inset-left, 0px));
+      padding-right: max(14px, env(safe-area-inset-right, 0px));
+    }
+    .joystick-zone {
+      pointer-events: auto; position: relative; width: 118px; height: 118px; border-radius: 999px;
+      border: 2px solid var(--border); background: rgba(18, 28, 42, 0.45);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    .joystick-ring { position: absolute; inset: 12px; border-radius: 999px; border: 1px solid rgba(42, 60, 82, 0.75); pointer-events: none; }
+    #joystickKnob {
+      position: absolute; left: 50%; top: 50%; width: 48px; height: 48px;
+      transform: translate(-50%, -50%); border-radius: 999px; pointer-events: none;
+      border: 1px solid var(--primary); background: rgba(34, 229, 255, 0.8);
+      box-shadow: 0 4px 16px rgba(34, 229, 255, 0.35);
+    }
+    .action-pad { pointer-events: auto; display: grid; grid-template-columns: repeat(2, auto); gap: 10px; align-items: end; }
+    .action-btn {
+      min-width: 56px; min-height: 56px; padding: 4px 8px; border-radius: 999px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+      border: 2px solid var(--border); background: rgba(18, 28, 42, 0.82); color: var(--foreground);
+      font-size: 12px; font-weight: 700; cursor: pointer;
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      touch-action: none; user-select: none; -webkit-user-select: none;
+      transition: transform 80ms ease, opacity 120ms ease;
+    }
+    .action-btn:active, .action-btn.is-pressed { transform: scale(0.91); }
+    .action-btn .sub { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; font-weight: 500; opacity: 0.8; }
+    #chainBtn { border-color: var(--accent); }
+    #dodgeBtn { background: rgba(30, 45, 64, 0.9); color: var(--secondary-foreground); }
+    #slashBtn { border-color: var(--primary); background: rgba(34, 229, 255, 0.92); color: var(--primary-foreground); box-shadow: 0 0 18px rgba(34, 229, 255, 0.35); }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="glCanvas" aria-label="Cảnh chơi thử HD-2D Survival Terminal"></canvas>
+
+    <div id="fallback" class="hidden">
+      <div class="fallback-card">
+        <h1>Trình duyệt không hỗ trợ WebGL</h1>
+        <p>Hãy mở trang này bằng Safari hoặc Chrome bản mới trên điện thoại để chạy demo HD-2D 3D.</p>
+      </div>
+    </div>
+
+    <header>
+      <div class="top-row">
+        <div class="hud-chip brand">
+          <span class="dot" aria-hidden="true"></span>
+          <span>Survival Terminal</span>
+          <span id="phaseBadge">17:48 · Hoàng hôn</span>
+        </div>
+        <div class="top-right">
+          <span id="fpsLabel" class="hud-chip">-- FPS</span>
+          <button id="toggleControlsBtn" type="button" aria-label="Mở hoặc đóng bảng chỉnh giờ và ánh sáng" aria-expanded="false" class="compact-btn hud-chip">Ánh sáng</button>
+        </div>
+      </div>
+
+      <div id="lightingPanel" class="hud-chip hidden">
+        <label>
+          <span>Giờ</span>
+          <input id="timeSlider" type="range" min="0" max="24" step="0.05" value="17.8" aria-label="Chỉnh thời gian trong ngày" />
+        </label>
+        <div class="btn-group">
+          <button id="presetBtn" type="button" aria-label="Đổi nhanh thời điểm trong ngày" class="compact-btn">Đổi buổi</button>
+          <button id="pauseTimeBtn" type="button" aria-label="Tạm dừng hoặc chạy đồng hồ ngày đêm" class="compact-btn">Dừng giờ</button>
+          <button id="zoomOutBtn" type="button" aria-label="Thu nhỏ camera" class="compact-btn">-</button>
+          <button id="zoomInBtn" type="button" aria-label="Phóng to camera" class="compact-btn">+</button>
+          <button id="flashBtn" type="button" aria-label="Thử hiệu ứng chớp sát thương" class="compact-btn primary">Flash</button>
+        </div>
+      </div>
+
+      <div id="statusToast">Kéo cần trái để đi · Bấm Slash / Dodge / Chain</div>
+    </header>
+
+    <footer>
+      <div id="joystickZone" role="application" aria-label="Cần điều khiển di chuyển 8 hướng" class="joystick-zone">
+        <div class="joystick-ring"></div>
+        <div id="joystickKnob"></div>
+      </div>
+
+      <div class="action-pad">
+        <button id="chainBtn" type="button" aria-label="Ra lệnh Volt-Raptor thực hiện Chain Dash" class="action-btn">
+          <span>CHAIN</span>
+          <span id="chainCd" class="sub">Q</span>
+        </button>
+        <button id="sprintBtn" type="button" aria-pressed="false" aria-label="Bật hoặc tắt chạy nhanh" class="action-btn">
+          <span>RUN</span>
+          <span id="sprintState" class="sub">OFF</span>
+        </button>
+        <button id="dodgeBtn" type="button" aria-label="Né đòn có bất tử ngắn" class="action-btn">
+          <span>DODGE</span>
+          <span class="sub">SPC</span>
+        </button>
+        <button id="slashBtn" type="button" aria-label="Chém bằng giáo năng lượng" class="action-btn">
+          <span>SLASH</span>
+          <span class="sub">J</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const canvas = document.getElementById('glCanvas');
+      const fallbackEl = document.getElementById('fallback');
+      const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'high-performance' })
+        || canvas.getContext('experimental-webgl', { alpha: false, antialias: false });
+
+      if (!gl) {
+        fallbackEl.classList.remove('hidden');
+        return;
+      }
+
+      // ============================================================
+      // 1. Minimal Math Helpers (mat4 / vec3)
+      // ============================================================
+      function mat4Identity() {
+        return new Float32Array([
+          1, 0, 0, 0,
+          0, 1, 0, 0,
+          0, 0, 1, 0,
+          0, 0, 0, 1
+        ]);
+      }
+
+      function mat4Multiply(a, b) {
+        const out = new Float32Array(16);
+        for (let c = 0; c < 4; c++) {
+          const b0 = b[c * 4], b1 = b[c * 4 + 1], b2 = b[c * 4 + 2], b3 = b[c * 4 + 3];
+          out[c * 4]     = a[0] * b0 + a[4] * b1 + a[8]  * b2 + a[12] * b3;
+          out[c * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9]  * b2 + a[13] * b3;
+          out[c * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
+          out[c * 4 + 3] = a[3] * b0 + a[7] * b1 + a[11] * b2 + a[15] * b3;
+        }
+        return out;
+      }
+
+      function mat4Perspective(fovRad, aspect, near, far) {
+        const f = 1.0 / Math.tan(fovRad * 0.5);
+        const nf = 1.0 / (near - far);
+        return new Float32Array([
+          f / aspect, 0, 0, 0,
+          0, f, 0, 0,
+          0, 0, (far + near) * nf, -1,
+          0, 0, (2 * far * near) * nf, 0
+        ]);
+      }
+
+      function mat4LookAt(eye, target, up) {
+        let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+        let len = Math.hypot(zx, zy, zz) || 1;
+        zx /= len; zy /= len; zz /= len;
+
+        let xx = up[1] * zz - up[2] * zy;
+        let xy = up[2] * zx - up[0] * zz;
+        let xz = up[0] * zy - up[1] * zx;
+        len = Math.hypot(xx, xy, xz) || 1;
+        xx /= len; xy /= len; xz /= len;
+
+        const yx = zy * xz - zz * xy;
+        const yy = zz * xx - zx * xz;
+        const yz = zx * xy - zy * xx;
+
+        return new Float32Array([
+          xx, yx, zx, 0,
+          xy, yy, zy, 0,
+          xz, yz, zz, 0,
+          -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+          -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+          -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+          1
+        ]);
+      }
+
+      function mat4TRS(pos, rotX, rotY, scale) {
+        const cx = Math.cos(rotX), sx = Math.sin(rotX);
+        const cy = Math.cos(rotY), sy = Math.sin(rotY);
+        const sX = scale[0], sY = scale[1], sZ = scale[2];
+        return new Float32Array([
+          cy * sX,       0,       -sy * sX,      0,
+          sy * sx * sY,  cx * sY,  cy * sx * sY, 0,
+          sy * cx * sZ, -sx * sZ,  cy * cx * sZ, 0,
+          pos[0],        pos[1],   pos[2],       1
+        ]);
+      }
+
+      function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+      function lerp(a, b, t) { return a + (b - a) * t; }
+      function lerpColor(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+      function normalize3(v) {
+        const l = Math.hypot(v[0], v[1], v[2]) || 1;
+        return [v[0] / l, v[1] / l, v[2] / l];
+      }
+
+      // Deterministic pseudo-random helper for seamless procedural pixel art
+      function createRng(seed) {
+        let s = seed >>> 0;
+        return function () {
+          s = (s * 1664525 + 1013904223) >>> 0;
+          return s / 4294967296;
+        };
+      }
+
+      // ============================================================
+      // 2. Procedural Crisp Pixel-Art Sprite & Texture Generator
+      // ============================================================
+      function makeCanvas(w, h) {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        return c;
+      }
+
+      function pxRect(ctx, x, y, w, h, col) {
+        ctx.fillStyle = col;
+        ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      }
+
+      function pxPoly(ctx, pts, col) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function addOutlineAndThreshold(canvasEl, outlineRgb) {
+        const w = canvasEl.width, h = canvasEl.height;
+        const ctx = canvasEl.getContext('2d');
+        const img = ctx.getImageData(0, 0, w, h);
+        const d = img.data;
+        const alpha = new Uint8Array(w * h);
+        for (let i = 0; i < w * h; i++) {
+          alpha[i] = d[i * 4 + 3] > 90 ? 255 : 0;
+          d[i * 4 + 3] = alpha[i];
+        }
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = y * w + x;
+            if (alpha[idx] === 0) {
+              const hit =
+                (x > 0 && alpha[idx - 1] > 0) ||
+                (x + 1 < w && alpha[idx + 1] > 0) ||
+                (y > 0 && alpha[idx - w] > 0) ||
+                (y + 1 < h && alpha[idx + w] > 0);
+              if (hit) {
+                d[idx * 4] = outlineRgb[0];
+                d[idx * 4 + 1] = outlineRgb[1];
+                d[idx * 4 + 2] = outlineRgb[2];
+                d[idx * 4 + 3] = 255;
+              }
+            }
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        return canvasEl;
+      }
+
+      function buildSpriteNormalCanvas(srcCanvas, strength) {
+        const w = srcCanvas.width, h = srcCanvas.height;
+        const src = srcCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+        const dist = new Float32Array(w * h);
+        const INF = 999;
+        for (let i = 0; i < w * h; i++) dist[i] = src[i * 4 + 3] > 128 ? INF : 0;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const i = y * w + x;
+            if (dist[i] > 0) {
+              let m = dist[i];
+              if (x > 0) m = Math.min(m, dist[i - 1] + 1);
+              if (y > 0) m = Math.min(m, dist[i - w] + 1);
+              if (x > 0 && y > 0) m = Math.min(m, dist[i - w - 1] + 1.41);
+              if (x + 1 < w && y > 0) m = Math.min(m, dist[i - w + 1] + 1.41);
+              dist[i] = m;
+            }
+          }
+        }
+        for (let y = h - 1; y >= 0; y--) {
+          for (let x = w - 1; x >= 0; x--) {
+            const i = y * w + x;
+            if (dist[i] > 0) {
+              let m = dist[i];
+              if (x + 1 < w) m = Math.min(m, dist[i + 1] + 1);
+              if (y + 1 < h) m = Math.min(m, dist[i + w] + 1);
+              if (x + 1 < w && y + 1 < h) m = Math.min(m, dist[i + w + 1] + 1.41);
+              if (x > 0 && y + 1 < h) m = Math.min(m, dist[i + w - 1] + 1.41);
+              dist[i] = m;
+            }
+          }
+        }
+        const height = new Float32Array(w * h);
+        for (let i = 0; i < w * h; i++) {
+          if (src[i * 4 + 3] > 128) {
+            const lum = (0.299 * src[i * 4] + 0.587 * src[i * 4 + 1] + 0.114 * src[i * 4 + 2]) / 255;
+            height[i] = Math.sqrt(clamp(dist[i] / 7, 0, 1)) * 0.72 + lum * 0.28;
+          }
+        }
+        const out = makeCanvas(w, h);
+        const octx = out.getContext('2d');
+        const oimg = octx.createImageData(w, h);
+        const od = oimg.data;
+        const hAt = (x, y) => height[clamp(y, 0, h - 1) * w + clamp(x, 0, w - 1)];
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const i = y * w + x;
+            if (src[i * 4 + 3] <= 128) {
+              od[i * 4] = 128; od[i * 4 + 1] = 128; od[i * 4 + 2] = 255; od[i * 4 + 3] = 255;
+              continue;
+            }
+            const gx = (hAt(x + 1, y - 1) + 2 * hAt(x + 1, y) + hAt(x + 1, y + 1)) -
+                       (hAt(x - 1, y - 1) + 2 * hAt(x - 1, y) + hAt(x - 1, y + 1));
+            const gy = (hAt(x - 1, y + 1) + 2 * hAt(x, y + 1) + hAt(x + 1, y + 1)) -
+                       (hAt(x - 1, y - 1) + 2 * hAt(x, y - 1) + hAt(x + 1, y - 1));
+            const nx = -gx * strength, ny = gy * strength, nz = 1.0;
+            const ln = Math.hypot(nx, ny, nz) || 1;
+            od[i * 4]     = Math.round((nx / ln * 0.5 + 0.5) * 255);
+            od[i * 4 + 1] = Math.round((ny / ln * 0.5 + 0.5) * 255);
+            od[i * 4 + 2] = Math.round((nz / ln * 0.5 + 0.5) * 255);
+            od[i * 4 + 3] = 255;
+          }
+        }
+        octx.putImageData(oimg, 0, 0);
+        return out;
+      }
+
+      function buildTileNormalCanvas(heights, w, h, strength) {
+        const out = makeCanvas(w, h);
+        const octx = out.getContext('2d');
+        const oimg = octx.createImageData(w, h);
+        const od = oimg.data;
+        const hAt = (x, y) => heights[((y % h) + h) % h * w + ((x % w) + w) % w];
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const gx = (hAt(x + 1, y - 1) + 2 * hAt(x + 1, y) + hAt(x + 1, y + 1)) -
+                       (hAt(x - 1, y - 1) + 2 * hAt(x - 1, y) + hAt(x - 1, y + 1));
+            const gy = (hAt(x - 1, y + 1) + 2 * hAt(x, y + 1) + hAt(x + 1, y + 1)) -
+                       (hAt(x - 1, y - 1) + 2 * hAt(x, y - 1) + hAt(x + 1, y - 1));
+            const nx = -gx * strength, ny = gy * strength, nz = 1.0;
+            const ln = Math.hypot(nx, ny, nz) || 1;
+            const i = (y * w + x) * 4;
+            od[i]     = Math.round((nx / ln * 0.5 + 0.5) * 255);
+            od[i + 1] = Math.round((ny / ln * 0.5 + 0.5) * 255);
+            od[i + 2] = Math.round((nz / ln * 0.5 + 0.5) * 255);
+            od[i + 3] = 255;
+          }
+        }
+        octx.putImageData(oimg, 0, 0);
+        return out;
+      }
+
+      function generateSurvivor() {
+        const c = makeCanvas(64, 64), ctx = c.getContext('2d');
+        const e = makeCanvas(64, 64), ectx = e.getContext('2d');
+        ectx.fillStyle = '#000'; ectx.fillRect(0, 0, 64, 64);
+
+        // Scarf tail
+        pxPoly(ctx, [[19,28],[11,34],[9,44],[15,42],[18,35],[24,31]], '#764a26');
+        pxPoly(ctx, [[18,29],[12,35],[12,40],[17,34]], '#a8703e');
+        // Legs & boots
+        pxRect(ctx, 24, 46, 6, 12, '#3e444a');
+        pxRect(ctx, 23, 56, 8, 7, '#2e2420');
+        pxRect(ctx, 24, 57, 6, 3, '#4a3a30');
+        pxRect(ctx, 33, 46, 6, 12, '#586066');
+        pxRect(ctx, 33, 56, 8, 7, '#2e2420');
+        pxRect(ctx, 34, 57, 6, 3, '#4a3a30');
+        // Backpack with glowing cyan cell
+        pxRect(ctx, 20, 28, 5, 15, '#4e565e');
+        pxRect(ctx, 21, 30, 2, 7, '#30eeff');
+        pxRect(ectx, 21, 30, 2, 7, '#30eeff');
+        // Torso armor
+        pxRect(ctx, 24, 29, 15, 17, '#76808a');
+        pxRect(ctx, 24, 39, 15, 7, '#4e565e');
+        pxRect(ctx, 25, 30, 10, 6, '#a8b2bc');
+        pxRect(ctx, 24, 43, 15, 4, '#764a26');
+        pxRect(ctx, 29, 43, 5, 4, '#a8b2bc');
+        pxRect(ctx, 31, 33, 3, 4, '#30eeff');
+        pxRect(ectx, 31, 33, 3, 4, '#30eeff');
+        // Scarf collar
+        pxRect(ctx, 22, 24, 19, 6, '#a8703e');
+        pxRect(ctx, 24, 24, 15, 3, '#ce9458');
+        pxRect(ctx, 22, 28, 19, 2, '#764a26');
+        // Head & eyes
+        pxRect(ctx, 25, 11, 13, 13, '#e0b08a');
+        pxRect(ctx, 25, 18, 4, 6, '#b68462');
+        pxRect(ctx, 29, 17, 3, 3, '#181e26');
+        pxRect(ctx, 34, 17, 3, 3, '#181e26');
+        pxRect(ctx, 30, 17, 1, 1, '#d2ffff');
+        pxRect(ctx, 35, 17, 1, 1, '#d2ffff');
+        pxRect(ectx, 30, 17, 1, 1, '#30eeff');
+        pxRect(ectx, 35, 17, 1, 1, '#30eeff');
+        // Hair
+        pxPoly(ctx, [[23,15],[24,8],[30,6],[37,7],[40,13],[38,15],[34,12],[28,13]], '#4a3222');
+        pxPoly(ctx, [[27,8],[34,8],[36,11],[28,11]], '#725036');
+        // Arms
+        pxRect(ctx, 37, 31, 5, 7, '#76808a');
+        pxRect(ctx, 39, 34, 4, 4, '#e0b08a');
+        pxRect(ctx, 25, 34, 5, 5, '#4e565e');
+        pxRect(ctx, 29, 37, 4, 4, '#e0b08a');
+        // Cyber-Spear shaft & glowing cyan blade
+        ctx.strokeStyle = '#363e48'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(16, 51); ctx.lineTo(48, 19); ctx.stroke();
+        ctx.strokeStyle = '#96a2b0'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(16, 50); ctx.lineTo(48, 18); ctx.stroke();
+        pxRect(ctx, 42, 21, 5, 5, '#4e565e');
+        pxPoly(ctx, [[44,21],[57,8],[54,18],[47,24]], '#30eeff');
+        pxPoly(ectx, [[44,21],[57,8],[54,18],[47,24]], '#26e8ff');
+        ctx.strokeStyle = '#d2ffff'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(47, 20); ctx.lineTo(56, 9); ctx.stroke();
+        ectx.strokeStyle = '#d2ffff'; ectx.lineWidth = 1.5;
+        ectx.beginPath(); ectx.moveTo(47, 20); ectx.lineTo(56, 9); ectx.stroke();
+
+        addOutlineAndThreshold(c, [16, 18, 24]);
+        return { albedo: c, normal: buildSpriteNormalCanvas(c, 2.6), emission: e };
+      }
+
+      function generateVoltRaptor() {
+        const c = makeCanvas(64, 64), ctx = c.getContext('2d');
+        const e = makeCanvas(64, 64), ectx = e.getContext('2d');
+        ectx.fillStyle = '#000'; ectx.fillRect(0, 0, 64, 64);
+
+        // Sleek horizontal counterbalancing tail
+        pxPoly(ctx, [[33,30],[46,29],[60,27],[61,29],[47,33],[34,37]], '#48647a');
+        ctx.strokeStyle = '#a8bed0'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(35, 30); ctx.lineTo(59, 27); ctx.stroke();
+        [[41,30],[47,29],[53,28]].forEach(([x,y]) => {
+          pxRect(ctx, x, y, 3, 2, '#30eeff');
+          pxRect(ectx, x, y, 3, 2, '#2aecff');
+        });
+        // Back leg
+        pxPoly(ctx, [[27,36],[34,36],[39,44],[36,51],[41,58],[39,62],[32,62],[36,58],[32,50],[29,43]], '#2a3e50');
+        pxRect(ctx, 30, 60, 6, 3, '#708092');
+        // Torso
+        pxPoly(ctx, [[16,30],[24,27],[34,28],[37,34],[32,40],[21,39],[16,35]], '#48647a');
+        pxPoly(ctx, [[18,29],[26,27],[35,29],[33,34],[19,34]], '#708092');
+        pxPoly(ctx, [[19,35],[32,36],[29,40],[20,39]], '#8aa2b4');
+        // Spine plates + volt nodes
+        [[21,27],[26,27],[31,28]].forEach(([x,y]) => {
+          pxPoly(ctx, [[x,y],[x+2,y-4],[x+4,y]], '#a8bed0');
+          pxRect(ctx, x+1, y-2, 2, 2, '#30eeff');
+          pxRect(ectx, x+1, y-2, 2, 2, '#2aecff');
+        });
+        // Cyber chest harness
+        pxRect(ctx, 20, 31, 8, 6, '#424e5e');
+        pxRect(ctx, 22, 32, 4, 3, '#30eeff');
+        pxRect(ectx, 22, 32, 4, 3, '#2aecff');
+        // S-curved neck
+        pxPoly(ctx, [[16,34],[12,28],[11,21],[18,20],[21,29],[20,34]], '#48647a');
+        pxPoly(ctx, [[13,22],[17,21],[19,28],[15,29]], '#708092');
+        // Low-slung predatory head facing left
+        pxPoly(ctx, [[2,22],[7,17],[17,16],[20,20],[17,24],[4,24],[2,23]], '#708092');
+        pxPoly(ctx, [[6,18],[16,17],[18,20],[5,20]], '#a8bed0');
+        pxPoly(ctx, [[4,24],[15,24],[14,27],[6,26]], '#2a3e50');
+        [5,8,11].forEach(tx => pxRect(ctx, tx, 24, 1, 2, '#f0f8fc'));
+        pxRect(ctx, 10, 19, 4, 3, '#101822');
+        pxRect(ctx, 11, 19, 2, 2, '#30eeff');
+        pxRect(ectx, 10, 19, 4, 2, '#2aecff');
+        pxRect(ectx, 11, 19, 1, 1, '#d2ffff');
+        // Forelimb
+        pxPoly(ctx, [[18,36],[14,41],[13,45],[16,46],[17,42],[20,38]], '#a8bed0');
+        // Foreground leg & raised sickle claw
+        pxPoly(ctx, [[24,33],[32,34],[35,42],[28,50],[31,56],[24,62],[18,62],[22,57],[26,51],[22,43]], '#708092');
+        pxPoly(ctx, [[25,35],[31,36],[33,42],[27,45]], '#a8bed0');
+        pxRect(ctx, 27, 38, 4, 3, '#30eeff');
+        pxRect(ectx, 27, 38, 4, 3, '#2aecff');
+        pxPoly(ctx, [[19,62],[15,57],[19,58]], '#a8bed0');
+
+        addOutlineAndThreshold(c, [14, 18, 24]);
+        return { albedo: c, normal: buildSpriteNormalCanvas(c, 2.5), emission: e };
+      }
+
+      function generateCampfire(frame) {
+        const c = makeCanvas(32, 32), ctx = c.getContext('2d');
+        const e = makeCanvas(32, 32), ectx = e.getContext('2d');
+        ectx.fillStyle = '#000'; ectx.fillRect(0, 0, 32, 32);
+
+        // Logs
+        ctx.strokeStyle = '#4c301e'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(6, 25); ctx.lineTo(25, 22); ctx.stroke();
+        ctx.strokeStyle = '#3a2418'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(7, 22); ctx.lineTo(25, 26); ctx.stroke();
+        // Stones
+        [[6,26],[11,28],[17,28],[22,27],[25,25],[9,23],[22,22]].forEach(([sx,sy]) => {
+          pxRect(ctx, sx-3, sy-2, 6, 4, '#5c6066');
+          pxRect(ctx, sx-2, sy-2, 2, 2, '#868c92');
+        });
+        // Flame sway per frame
+        const sway = frame === 0 ? -1 : 1;
+        const outer = [[9,23],[10,15],[14,10],[16+sway,3],[19,10],[22,16],[22,23]];
+        const mid   = [[11,23],[12,16],[16-sway*0.5,8],[19,15],[20,23]];
+        const inner = [[13,23],[14,18],[16+sway*0.4,13],[18,18],[18,23]];
+        pxPoly(ctx, outer, '#eb5618'); pxPoly(ectx, outer, '#dc4810');
+        pxPoly(ctx, mid,   '#ffa626'); pxPoly(ectx, mid,   '#ff9e20');
+        pxPoly(ctx, inner, '#fff4a8'); pxPoly(ectx, inner, '#fff2a0');
+        pxRect(ctx, 15, 20, 3, 3, '#fffff0'); pxRect(ectx, 15, 20, 3, 3, '#fffff0');
+
+        addOutlineAndThreshold(c, [24, 16, 14]);
+        return { albedo: c, normal: buildSpriteNormalCanvas(c, 1.5), emission: e };
+      }
+
+      function generateGrass() {
+        const c = makeCanvas(32, 32), ctx = c.getContext('2d');
+        const e = makeCanvas(32, 32), ectx = e.getContext('2d');
+        ectx.fillStyle = '#000'; ectx.fillRect(0, 0, 32, 32);
+
+        pxPoly(ctx, [[8,30],[4,19],[10,25],[12,30]], '#445c30');
+        pxPoly(ctx, [[11,30],[9,13],[14,22],[16,30]], '#60803e');
+        pxPoly(ctx, [[14,30],[16,10],[19,23],[20,30]], '#769448');
+        pxPoly(ctx, [[19,30],[22,14],[24,25],[23,30]], '#527036');
+        pxPoly(ctx, [[22,30],[27,19],[26,26],[24,30]], '#40562c');
+        [[9,13],[16,10],[22,14]].forEach(([x,y]) => pxRect(ctx, x, y, 1, 2, '#a6b25c'));
+
+        addOutlineAndThreshold(c, [22, 28, 18]);
+        return { albedo: c, normal: buildSpriteNormalCanvas(c, 1.8), emission: e };
+      }
+
+      function generateGroundTile() {
+        const rng = createRng(42);
+        const w = 128, h = 128;
+        const c = makeCanvas(w, h), ctx = c.getContext('2d');
+        const img = ctx.createImageData(w, h), d = img.data;
+        const heights = new Float32Array(w * h);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const seam = Math.min(Math.min(x % 64, 64 - (x % 64)), Math.min(y % 64, 64 - (y % 64)));
+            const nMacro = Math.sin(x * Math.PI * 2 / 64) * Math.cos(y * Math.PI * 2 / 64);
+            let base = 0.52 + nMacro * 0.06 + (rng() - 0.5) * 0.14;
+            let r, g, b;
+            if (seam <= 1) {
+              base -= 0.24;
+              if (rng() < 0.5) { r = 56; g = 74; b = 44; } else { r = 46; g = 42; b = 38; }
+            } else if (seam === 2) {
+              base -= 0.09; r = 64; g = 67; b = 70;
+            } else {
+              const moss = Math.sin((x + 17) * Math.PI * 2 / 128) * Math.sin((y + 41) * Math.PI * 2 / 128);
+              const rust = Math.cos((x - 19) * Math.PI * 2 / 128) * Math.sin((y + 11) * Math.PI * 2 / 64);
+              const v = Math.round(clamp(base, 0.24, 0.78) * 148);
+              r = v + 2; g = v + 5; b = v + 9;
+              if (moss > 0.56 && rng() < 0.55) { r -= 10; g += 18; b -= 18; }
+              else if (rust > 0.62 && rng() < 0.48) { r += 28; g -= 2; b -= 16; }
+            }
+            const i = (y * w + x) * 4;
+            d[i] = clamp(r, 0, 255); d[i + 1] = clamp(g, 0, 255); d[i + 2] = clamp(b, 0, 255); d[i + 3] = 255;
+            heights[y * w + x] = base;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        const em = makeCanvas(w, h), ectx = em.getContext('2d');
+        ectx.fillStyle = '#000'; ectx.fillRect(0, 0, w, h);
+        return { albedo: c, normal: buildTileNormalCanvas(heights, w, h, 2.4), emission: em };
+      }
+
+      function generateRuinMetalTile() {
+        const rng = createRng(108);
+        const w = 128, h = 128;
+        const c = makeCanvas(w, h), ctx = c.getContext('2d');
+        const img = ctx.createImageData(w, h), d = img.data;
+        const heights = new Float32Array(w * h);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const rib = Math.sin(x * Math.PI * 2 / 16);
+            const seamY = y % 64;
+            const grain = (rng() - 0.5) * 0.08;
+            let ht = 0.5 + rib * 0.20 + grain;
+            if (seamY < 2) ht -= 0.28;
+            const rustChance = clamp(1 - seamY / 28, 0, 1) * 0.55 + 0.12;
+            const isRust = (Math.sin(x * 0.35 + y * 0.07) > 0.25) && rng() < rustChance;
+            const isMoss = y > 96 && rng() < 0.26;
+            const lum = 0.72 + rib * 0.18 + grain;
+            let r, g, b;
+            if (seamY < 2) { r = 32; g = 36; b = 40; }
+            else if (isMoss) { r = 56 * lum; g = 86 * lum; b = 48 * lum; }
+            else if (isRust) { r = 136 * lum; g = 72 * lum; b = 44 * lum; }
+            else { r = 84 * lum; g = 96 * lum; b = 108 * lum; }
+            if ((seamY === 5 || seamY === 6 || seamY === 58 || seamY === 59) && (x % 16 === 7 || x % 16 === 8)) {
+              r = 152; g = 162; b = 172; ht += 0.28;
+            }
+            const i = (y * w + x) * 4;
+            d[i] = clamp(r, 0, 255); d[i + 1] = clamp(g, 0, 255); d[i + 2] = clamp(b, 0, 255); d[i + 3] = 255;
+            heights[y * w + x] = ht;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        const em = makeCanvas(w, h), ectx = em.getContext('2d');
+        ectx.fillStyle = '#000'; ectx.fillRect(0, 0, w, h);
+        return { albedo: c, normal: buildTileNormalCanvas(heights, w, h, 2.6), emission: em };
+      }
+
+      function generateObeliskTile() {
+        const rng = createRng(7);
+        const w = 128, h = 128;
+        const c = makeCanvas(w, h), ctx = c.getContext('2d');
+        const e = makeCanvas(w, h), ectx = e.getContext('2d');
+        const img = ctx.createImageData(w, h), d = img.data;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const v = Math.floor(rng() * 10 - 4);
+            const edge = (x % 64 === 0 || x % 64 === 63 || y % 64 === 0 || y % 64 === 63) ? 6 : 0;
+            const i = (y * w + x) * 4;
+            d[i] = clamp(22 + v + edge, 0, 255);
+            d[i + 1] = clamp(32 + v + edge, 0, 255);
+            d[i + 2] = clamp(46 + v + edge, 0, 255);
+            d[i + 3] = 255;
+          }
+        }
+        ctx.putImageData(img, 0, 0);
+        ectx.fillStyle = '#000'; ectx.fillRect(0, 0, w, h);
+
+        const paths = [
+          [[64,0],[64,128]],
+          [[32,0],[32,36],[48,52],[48,76],[32,92],[32,128]],
+          [[96,0],[96,36],[80,52],[80,76],[96,92],[96,128]],
+          [[0,64],[24,64]],
+          [[104,64],[128,64]],
+        ];
+        [ctx, ectx].forEach(t => {
+          t.strokeStyle = '#24e8ff'; t.lineWidth = 3;
+          paths.forEach(p => {
+            t.beginPath(); t.moveTo(p[0][0], p[0][1]);
+            for (let i = 1; i < p.length; i++) t.lineTo(p[i][0], p[i][1]);
+            t.stroke();
+          });
+          t.strokeStyle = '#c8ffff'; t.lineWidth = 1.2;
+          paths.forEach(p => {
+            t.beginPath(); t.moveTo(p[0][0], p[0][1]);
+            for (let i = 1; i < p.length; i++) t.lineTo(p[i][0], p[i][1]);
+            t.stroke();
+          });
+          t.strokeStyle = '#24e8ff'; t.lineWidth = 3;
+          t.beginPath(); t.arc(64, 64, 16, 0, Math.PI * 2); t.stroke();
+          t.fillStyle = '#c8ffff';
+          t.beginPath(); t.arc(64, 64, 6, 0, Math.PI * 2); t.fill();
+        });
+        return { albedo: c, normal: null, emission: e };
+      }
+
+      function generateSoftGlow() {
+        const c = makeCanvas(64, 64), ctx = c.getContext('2d');
+        const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 32);
+        g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+        g.addColorStop(0.28, 'rgba(255,255,255,0.55)');
+        g.addColorStop(0.65, 'rgba(255,255,255,0.14)');
+        g.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 64, 64);
+        return c;
+      }
+
+      function createGLTex(srcCanvas, repeat, linear) {
+        const tex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, srcCanvas);
+        const filter = linear ? gl.LINEAR : gl.NEAREST;
+        const wrap = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+        return tex;
+      }
+
+      function uploadPack(pack, repeat) {
+        return {
+          albedo: createGLTex(pack.albedo, repeat, false),
+          normal: pack.normal ? createGLTex(pack.normal, repeat, false) : texFlatNormal,
+          emission: pack.emission ? createGLTex(pack.emission, repeat, false) : texBlack,
+        };
+      }
+
+      // Flat fallback normal & black emission
+      const flatNormalC = makeCanvas(4, 4);
+      { const ctx = flatNormalC.getContext('2d'); ctx.fillStyle = 'rgb(128,128,255)'; ctx.fillRect(0,0,4,4); }
+      const blackC = makeCanvas(4, 4);
+      { const ctx = blackC.getContext('2d'); ctx.fillStyle = '#000'; ctx.fillRect(0,0,4,4); }
+      const texFlatNormal = createGLTex(flatNormalC, true, false);
+      const texBlack = createGLTex(blackC, true, false);
+
+      const texSurvivor = uploadPack(generateSurvivor(), false);
+      const texRaptor   = uploadPack(generateVoltRaptor(), false);
+      const texFire0    = uploadPack(generateCampfire(0), false);
+      const texFire1    = uploadPack(generateCampfire(1), false);
+      const texGrass    = uploadPack(generateGrass(), false);
+      const texGround   = uploadPack(generateGroundTile(), true);
+      const texRuin     = uploadPack(generateRuinMetalTile(), true);
+      const texObelisk  = uploadPack(generateObeliskTile(), true);
+      const texGlow     = createGLTex(generateSoftGlow(), false, true);
+
+      // ============================================================
+      // 3. WebGL1 Shaders (World Lit, HD-2D Lit Sprite, Additive VFX)
+      // ============================================================
+      function compileShader(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          throw new Error('Shader error: ' + gl.getShaderInfoLog(s));
+        }
+        return s;
+      }
+
+      function createProgram(vsSrc, fsSrc) {
+        const p = gl.createProgram();
+        gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+        gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+          throw new Error('Program link error: ' + gl.getProgramInfoLog(p));
+        }
+        return p;
+      }
+
+      const SHARED_FS_HELPERS = `
+        vec3 acesTone(vec3 x) {
+          return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+        }
+        float calcPointAtten(float dist, float range) {
+          float r = clamp(1.0 - dist / range, 0.0, 1.0);
+          return r * r;
+        }
+      `;
+
+      // --- 3D World Shader (with dynamic analytical ground shadows!) ---
+      const worldVS = `
+        attribute vec3 aPos;
+        attribute vec3 aNorm;
+        attribute vec2 aUV;
+        uniform mat4 uModel;
+        uniform mat4 uViewProj;
+        uniform vec2 uUVScale;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNorm;
+        varying vec2 vUV;
+        void main() {
+          vec4 wp = uModel * vec4(aPos, 1.0);
+          vWorldPos = wp.xyz;
+          vWorldNorm = normalize(mat3(uModel) * aNorm);
+          vUV = aUV * uUVScale;
+          gl_Position = uViewProj * wp;
+        }
+      `;
+
+      const worldFS = `
+        precision mediump float;
+        varying vec3 vWorldPos;
+        varying vec3 vWorldNorm;
+        varying vec2 vUV;
+
+        uniform sampler2D uAlbedo;
+        uniform sampler2D uEmission;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform float uSunIntensity;
+        uniform vec3 uAmbient;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+        uniform vec3 uCamPos;
+        uniform vec3 uFirePos;
+        uniform float uFireIntensity;
+        uniform vec3 uObeliskPos;
+        uniform float uObeliskIntensity;
+        uniform float uEmissionBoost;
+        uniform float uIsGround;
+        uniform vec3 uPlayerPos;
+        uniform vec3 uRaptorPos;
+
+        ${SHARED_FS_HELPERS}
+
+        float shadowEllipse(vec2 p, vec2 center, vec2 sunXZ, float height, float radX, float radZ) {
+          vec2 offset = sunXZ * height * 0.55;
+          vec2 sc = center - offset;
+          vec2 d = (p - sc) / vec2(radX, radZ);
+          float dist2 = dot(d, d);
+          return 1.0 - smoothstep(0.35, 1.05, dist2);
+        }
+
+        void main() {
+          vec3 albedo = texture2D(uAlbedo, vUV).rgb;
+          vec3 emiss = texture2D(uEmission, vUV).rgb * vec3(0.16, 0.90, 1.0) * uEmissionBoost;
+          vec3 N = normalize(vWorldNorm);
+
+          float sunNdl = max(dot(N, normalize(uSunDir)), 0.0);
+          float shadowFactor = 1.0;
+          if (uIsGround > 0.5) {
+            vec2 p = vWorldPos.xz;
+            vec2 sXZ = normalize(uSunDir.xz + vec2(0.0001));
+            float sh = 0.0;
+            sh = max(sh, shadowEllipse(p, uPlayerPos.xz, sXZ, 1.15, 0.72, 0.48) * 0.58);
+            sh = max(sh, shadowEllipse(p, uRaptorPos.xz, sXZ, 0.95, 0.95, 0.50) * 0.55);
+            sh = max(sh, shadowEllipse(p, uObeliskPos.xz, sXZ, 3.8, 1.9, 1.35) * 0.65);
+            sh = max(sh, shadowEllipse(p, vec2(-5.1, -0.3), sXZ, 1.6, 1.85, 1.95) * 0.52);
+            shadowFactor = 1.0 - sh * clamp(uSunIntensity * 0.85, 0.15, 1.0);
+            // Contact AO directly under entities
+            float aoP = 1.0 - smoothstep(0.15, 0.68, length(p - uPlayerPos.xz));
+            float aoR = 1.0 - smoothstep(0.18, 0.85, length(p - uRaptorPos.xz));
+            shadowFactor *= (1.0 - max(aoP, aoR) * 0.48);
+          }
+
+          vec3 lighting = uAmbient + uSunColor * (sunNdl * uSunIntensity * shadowFactor);
+
+          // Warm flickering campfire point light
+          vec3 toFire = uFirePos - vWorldPos;
+          float fireD = length(toFire);
+          float fireNdl = max(dot(N, toFire / max(fireD, 0.001)), 0.0) * 0.85 + 0.15;
+          lighting += vec3(1.0, 0.48, 0.18) * uFireIntensity * calcPointAtten(fireD, 11.5) * fireNdl;
+
+          // Cold cyan Terminal Obelisk point light
+          vec3 toOb = uObeliskPos - vWorldPos;
+          float obD = length(toOb);
+          float obNdl = max(dot(N, toOb / max(obD, 0.001)), 0.0) * 0.80 + 0.20;
+          lighting += vec3(0.13, 0.90, 1.0) * uObeliskIntensity * calcPointAtten(obD, 16.5) * obNdl;
+
+          vec3 col = albedo * lighting + emiss;
+          col = acesTone(col);
+
+          float distCam = length(uCamPos - vWorldPos);
+          float fogFactor = 1.0 - exp(-pow(distCam * uFogDensity, 2.0));
+          col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.92));
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `;
+
+      // --- HD-2D Lit Pixel Sprite Shader (Normal Map, Emission, Hit-Flash) ---
+      const spriteVS = `
+        attribute vec3 aPos;
+        attribute vec2 aUV;
+        uniform mat4 uModel;
+        uniform mat4 uViewProj;
+        uniform float uFlipX;
+        uniform float uWindSway;
+        varying vec3 vWorldPos;
+        varying vec2 vUV;
+        void main() {
+          vec3 local = aPos;
+          local.x += uWindSway * local.y;
+          vec4 wp = uModel * vec4(local, 1.0);
+          vWorldPos = wp.xyz;
+          vUV = vec2(uFlipX < 0.0 ? (1.0 - aUV.x) : aUV.x, aUV.y);
+          gl_Position = uViewProj * wp;
+        }
+      `;
+
+      const spriteFS = `
+        precision mediump float;
+        varying vec3 vWorldPos;
+        varying vec2 vUV;
+
+        uniform sampler2D uAlbedo;
+        uniform sampler2D uNormal;
+        uniform sampler2D uEmission;
+        uniform float uFlipX;
+        uniform vec3 uTint;
+        uniform vec3 uFlashColor;
+        uniform float uFlashAmount;
+        uniform float uAlphaMul;
+        uniform float uEmissionIntensity;
+
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform float uSunIntensity;
+        uniform vec3 uAmbient;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+        uniform vec3 uCamPos;
+        uniform vec3 uFirePos;
+        uniform float uFireIntensity;
+        uniform vec3 uObeliskPos;
+        uniform float uObeliskIntensity;
+
+        ${SHARED_FS_HELPERS}
+
+        void main() {
+          vec4 tex = texture2D(uAlbedo, vUV);
+          if (tex.a < 0.5) discard;
+
+          vec3 nTS = texture2D(uNormal, vUV).rgb * 2.0 - 1.0;
+          nTS.x *= (uFlipX < 0.0 ? -1.0 : 1.0);
+          // Billboard faces roughly +Z toward the camera
+          vec3 N = normalize(vec3(nTS.x, nTS.y * 0.9 + 0.12, max(nTS.z, 0.25)));
+
+          float sunNdl = max(dot(N, normalize(uSunDir)), 0.0) * 0.72 + 0.28;
+          vec3 lighting = uAmbient * 1.15 + uSunColor * (sunNdl * uSunIntensity * 0.95);
+
+          vec3 toFire = uFirePos - vWorldPos;
+          float fireD = length(toFire);
+          float fireNdl = max(dot(N, toFire / max(fireD, 0.001)), 0.0) * 0.78 + 0.22;
+          lighting += vec3(1.0, 0.50, 0.20) * (uFireIntensity * 1.25) * calcPointAtten(fireD, 11.5) * fireNdl;
+
+          vec3 toOb = uObeliskPos - vWorldPos;
+          float obD = length(toOb);
+          float obNdl = max(dot(N, toOb / max(obD, 0.001)), 0.0) * 0.75 + 0.25;
+          lighting += vec3(0.16, 0.90, 1.0) * (uObeliskIntensity * 1.15) * calcPointAtten(obD, 16.5) * obNdl;
+
+          vec3 albedo = mix(tex.rgb * uTint, uFlashColor, uFlashAmount);
+          vec3 emiss = texture2D(uEmission, vUV).rgb * uEmissionIntensity + uFlashColor * (uFlashAmount * 0.85);
+          vec3 col = acesTone(albedo * lighting + emiss);
+
+          float distCam = length(uCamPos - vWorldPos);
+          float fogFactor = 1.0 - exp(-pow(distCam * uFogDensity, 2.0));
+          col = mix(col, uFogColor, clamp(fogFactor * 0.85, 0.0, 0.85));
+
+          gl_FragColor = vec4(col, uAlphaMul);
+        }
+      `;
+
+      // --- Additive VFX / Bloom Halo Shader ---
+      const vfxVS = `
+        attribute vec3 aPos;
+        attribute vec2 aUV;
+        uniform mat4 uModel;
+        uniform mat4 uViewProj;
+        varying vec2 vUV;
+        void main() {
+          vUV = aUV;
+          gl_Position = uViewProj * uModel * vec4(aPos, 1.0);
+        }
+      `;
+      const vfxFS = `
+        precision mediump float;
+        varying vec2 vUV;
+        uniform sampler2D uTex;
+        uniform vec4 uColor;
+        void main() {
+          float a = texture2D(uTex, vUV).a * uColor.a;
+          gl_FragColor = vec4(uColor.rgb * a, a);
+        }
+      `;
+
+      const worldProg  = createProgram(worldVS, worldFS);
+      const spriteProg = createProgram(spriteVS, spriteFS);
+      const vfxProg    = createProgram(vfxVS, vfxFS);
+
+      function cacheLocs(prog, attrs, uniforms) {
+        const a = {}, u = {};
+        attrs.forEach(n => { a[n] = gl.getAttribLocation(prog, n); });
+        uniforms.forEach(n => { u[n] = gl.getUniformLocation(prog, n); });
+        return { prog, a, u };
+      }
+
+      const W = cacheLocs(worldProg,
+        ['aPos', 'aNorm', 'aUV'],
+        ['uModel', 'uViewProj', 'uUVScale', 'uAlbedo', 'uEmission', 'uSunDir', 'uSunColor', 'uSunIntensity',
+         'uAmbient', 'uFogColor', 'uFogDensity', 'uCamPos', 'uFirePos', 'uFireIntensity',
+         'uObeliskPos', 'uObeliskIntensity', 'uEmissionBoost', 'uIsGround', 'uPlayerPos', 'uRaptorPos']
+      );
+
+      const S = cacheLocs(spriteProg,
+        ['aPos', 'aUV'],
+        ['uModel', 'uViewProj', 'uFlipX', 'uWindSway', 'uAlbedo', 'uNormal', 'uEmission', 'uTint',
+         'uFlashColor', 'uFlashAmount', 'uAlphaMul', 'uEmissionIntensity', 'uSunDir', 'uSunColor',
+         'uSunIntensity', 'uAmbient', 'uFogColor', 'uFogDensity', 'uCamPos', 'uFirePos',
+         'uFireIntensity', 'uObeliskPos', 'uObeliskIntensity']
+      );
+
+      const V = cacheLocs(vfxProg,
+        ['aPos', 'aUV'],
+        ['uModel', 'uViewProj', 'uTex', 'uColor']
+      );
+
+      // ============================================================
+      // 4. Geometry Buffers (Ground, Unit Cube, Bottom-Pivot Quad, Centered Quad)
+      // ============================================================
+      function createVBO(data) {
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+        return buf;
+      }
+
+      // Ground plane (Y = 0, -20..20)
+      const groundVBO = createVBO([
+        -20, 0, -20,  0,1,0,  0,0,
+         20, 0, -20,  0,1,0,  1,0,
+         20, 0,  20,  0,1,0,  1,1,
+        -20, 0, -20,  0,1,0,  0,0,
+         20, 0,  20,  0,1,0,  1,1,
+        -20, 0,  20,  0,1,0,  0,1,
+      ]);
+
+      // Unit cube centered at origin (-0.5..0.5)
+      const cubeVerts = [
+        // Front (+Z)
+        -0.5,-0.5, 0.5,  0,0,1, 0,0,   0.5,-0.5, 0.5,  0,0,1, 1,0,   0.5, 0.5, 0.5,  0,0,1, 1,1,
+        -0.5,-0.5, 0.5,  0,0,1, 0,0,   0.5, 0.5, 0.5,  0,0,1, 1,1,  -0.5, 0.5, 0.5,  0,0,1, 0,1,
+        // Back (-Z)
+         0.5,-0.5,-0.5,  0,0,-1, 0,0, -0.5,-0.5,-0.5,  0,0,-1, 1,0, -0.5, 0.5,-0.5,  0,0,-1, 1,1,
+         0.5,-0.5,-0.5,  0,0,-1, 0,0, -0.5, 0.5,-0.5,  0,0,-1, 1,1,  0.5, 0.5,-0.5,  0,0,-1, 0,1,
+        // Left (-X)
+        -0.5,-0.5,-0.5, -1,0,0, 0,0,  -0.5,-0.5, 0.5, -1,0,0, 1,0,  -0.5, 0.5, 0.5, -1,0,0, 1,1,
+        -0.5,-0.5,-0.5, -1,0,0, 0,0,  -0.5, 0.5, 0.5, -1,0,0, 1,1,  -0.5, 0.5,-0.5, -1,0,0, 0,1,
+        // Right (+X)
+         0.5,-0.5, 0.5,  1,0,0, 0,0,   0.5,-0.5,-0.5,  1,0,0, 1,0,   0.5, 0.5,-0.5,  1,0,0, 1,1,
+         0.5,-0.5, 0.5,  1,0,0, 0,0,   0.5, 0.5,-0.5,  1,0,0, 1,1,   0.5, 0.5, 0.5,  1,0,0, 0,1,
+        // Top (+Y)
+        -0.5, 0.5, 0.5,  0,1,0, 0,0,   0.5, 0.5, 0.5,  0,1,0, 1,0,   0.5, 0.5,-0.5,  0,1,0, 1,1,
+        -0.5, 0.5, 0.5,  0,1,0, 0,0,   0.5, 0.5,-0.5,  0,1,0, 1,1,  -0.5, 0.5,-0.5,  0,1,0, 0,1,
+        // Bottom (-Y)
+        -0.5,-0.5,-0.5,  0,-1,0, 0,0,  0.5,-0.5,-0.5,  0,-1,0, 1,0,  0.5,-0.5, 0.5,  0,-1,0, 1,1,
+        -0.5,-0.5,-0.5,  0,-1,0, 0,0,  0.5,-0.5, 0.5,  0,-1,0, 1,1, -0.5,-0.5, 0.5,  0,-1,0, 0,1,
+      ];
+      const cubeVBO = createVBO(cubeVerts);
+
+      // Bottom-center pivot sprite quad (height 0..1, width -0.5..0.5)
+      const spriteQuadVBO = createVBO([
+        -0.5, 0, 0,  0, 0,
+         0.5, 0, 0,  1, 0,
+         0.5, 1, 0,  1, 1,
+        -0.5, 0, 0,  0, 0,
+         0.5, 1, 0,  1, 1,
+        -0.5, 1, 0,  0, 1,
+      ]);
+
+      // Centered quad for additive VFX halos & beams
+      const vfxQuadVBO = createVBO([
+        -0.5, -0.5, 0,  0, 0,
+         0.5, -0.5, 0,  1, 0,
+         0.5,  0.5, 0,  1, 1,
+        -0.5, -0.5, 0,  0, 0,
+         0.5,  0.5, 0,  1, 1,
+        -0.5,  0.5, 0,  0, 1,
+      ]);
+
+      // ============================================================
+      // 5. Scene Definition (Matches M0 Dev_HD2D_Sandbox)
+      // ============================================================
+      const boxes = [
+        // Perimeter industrial ruin walls
+        { pos: [-9.5, 1.8, -2.5], rotY: -0.14, scale: [1.2, 3.6, 10.5], mat: 'ruin', solid: true },
+        { pos: [ 9.5, 2.2, -3.0], rotY:  0.17, scale: [1.2, 4.4,  9.5], mat: 'ruin', solid: true },
+        { pos: [-5.8, 1.4, -9.8], rotY: -0.07, scale: [5.8, 2.8,  1.0], mat: 'ruin', solid: true },
+        { pos: [ 6.2, 1.9, -9.6], rotY:  0.10, scale: [5.2, 3.8,  1.0], mat: 'ruin', solid: true },
+        // Scrap-metal shelter near campfire
+        { pos: [-6.2, 1.2,  1.6], rotY: 0, scale: [0.28, 2.4, 0.28], mat: 'ruin', solid: true },
+        { pos: [-4.0, 1.2,  1.6], rotY: 0, scale: [0.28, 2.4, 0.28], mat: 'ruin', solid: true },
+        { pos: [-6.2, 1.0, -1.0], rotY: 0, scale: [0.28, 2.0, 0.28], mat: 'ruin', solid: true },
+        { pos: [-4.0, 1.0, -1.0], rotY: 0, scale: [0.28, 2.0, 0.28], mat: 'ruin', solid: true },
+        { pos: [-5.1, 2.35, 0.3], rotX: 0.14, rotY: 0, scale: [3.0, 0.2, 3.4], mat: 'ruin', solid: false },
+        // Pillars & rusted crates
+        { pos: [-5.8, 1.5, -5.2], rotY:  0.30, scale: [1.1, 3.0, 1.1], mat: 'ruin', solid: true },
+        { pos: [ 6.0, 2.1, -4.8], rotY: -0.24, scale: [1.1, 4.2, 1.1], mat: 'ruin', solid: true },
+        { pos: [ 4.8, 0.55, 0.5], rotY:  0.38, scale: [1.1, 1.1, 1.1], mat: 'ruin', solid: true },
+        { pos: [ 5.8, 0.45, 1.4], rotY: -0.20, scale: [0.9, 0.9, 0.9], mat: 'ruin', solid: true },
+        // Terminal Obelisk stepped base + monolith
+        { pos: [0, 0.25, -8.5], rotY: 0, scale: [4.8, 0.5, 4.8], mat: 'ruin', solid: true },
+        { pos: [0, 0.65, -8.5], rotY: 0, scale: [3.2, 0.4, 3.2], mat: 'ruin', solid: false },
+        { pos: [0, 4.00, -8.5], rotY: 0, scale: [1.5, 6.8, 1.5], mat: 'obelisk', solid: true },
+      ];
+
+      const grassSpots = [
+        [-7.5,  0.8, 1], [-7.8, -2.6, -1], [-4.8, -4.2, 1], [-3.2, -6.2, -1],
+        [ 3.4, -5.8, 1], [ 6.8, -2.4, -1], [ 7.4,  1.5, 1], [ 4.2,  3.2, -1],
+        [-3.6,  4.4, 1], [-1.4, -3.8, -1], [ 2.1,  4.9, 1], [-6.5,  4.0, -1],
+      ];
+
+      const campfirePos = [-2.6, 0.0, 1.0];
+      const obeliskPos = [0.0, 3.4, -7.2];
+
+      // ============================================================
+      // 6. Gameplay State (Player, Volt-Raptor, VFX, Atmosphere)
+      // ============================================================
+      const state = {
+        timeOfDay: 17.8,
+        pauseTime: false,
+        zoom: 1.0,
+        camPos: [0, 11.5, 16.5],
+        camShakeAmp: 0,
+        camShakeTimer: 0,
+        camShakeDur: 0.15,
+        player: {
+          x: 0.0, z: 2.5,
+          facingX: 1,
+          moveX: 0, moveZ: 0,
+          sprintToggle: false,
+          dodgeTimer: 0,
+          dodgeCd: 0,
+          dodgeDirX: 1, dodgeDirZ: 0,
+          slashTimer: 0,
+          slashCd: 0,
+          bobPhase: 0,
+          flash: 0,
+          flashColor: [1, 1, 1],
+        },
+        raptor: {
+          x: 2.3, z: 1.9,
+          facingX: -1,
+          dashTimer: 0,
+          dashCd: 0,
+          dashAngle: 0,
+          bobPhase: 0.8,
+          flash: 0,
+        },
+        afterimages: [],
+        particles: [],
+        lightningBolts: [],
+      };
+
+      // Seed ambient twilight dust motes + campfire embers
+      const rngP = createRng(99);
+      for (let i = 0; i < 24; i++) {
+        state.particles.push({
+          kind: 'ember',
+          x: campfirePos[0] + (rngP() - 0.5) * 0.6,
+          y: 0.4 + rngP() * 2.2,
+          z: campfirePos[2] + (rngP() - 0.5) * 0.6,
+          vx: (rngP() - 0.5) * 0.3,
+          vy: 0.8 + rngP() * 0.9,
+          vz: (rngP() - 0.5) * 0.3,
+          life: rngP() * 1.8,
+          maxLife: 1.6 + rngP() * 0.9,
+          size: 0.14 + rngP() * 0.12,
+        });
+      }
+      for (let i = 0; i < 18; i++) {
+        state.particles.push({
+          kind: 'dust',
+          x: (rngP() - 0.5) * 18,
+          y: 0.6 + rngP() * 4.5,
+          z: (rngP() - 0.5) * 16 - 2,
+          vx: (rngP() - 0.5) * 0.25,
+          vy: (rngP() - 0.5) * 0.12,
+          vz: (rngP() - 0.5) * 0.25,
+          life: rngP() * 5,
+          maxLife: 5,
+          size: 0.22 + rngP() * 0.16,
+        });
+      }
+
+      // ============================================================
+      // 7. Atmosphere Gradient Sampler
+      // ============================================================
+      function sampleStops(stops, t) {
+        if (t <= stops[0][0]) return stops[0][1];
+        for (let i = 0; i < stops.length - 1; i++) {
+          const [t0, c0] = stops[i], [t1, c1] = stops[i + 1];
+          if (t >= t0 && t <= t1) {
+            const f = (t - t0) / (t1 - t0);
+            return Array.isArray(c0) ? lerpColor(c0, c1, f) : lerp(c0, c1, f);
+          }
+        }
+        return stops[stops.length - 1][1];
+      }
+
+      const sunColorStops = [
+        [0.00, [0.30, 0.44, 0.72]],
+        [0.21, [0.34, 0.48, 0.74]],
+        [0.29, [1.00, 0.60, 0.34]],
+        [0.50, [1.00, 0.92, 0.78]],
+        [0.73, [1.00, 0.54, 0.26]],
+        [0.83, [0.36, 0.48, 0.76]],
+        [1.00, [0.30, 0.44, 0.72]],
+      ];
+      const ambientStops = [
+        [0.00, [0.10, 0.15, 0.24]],
+        [0.22, [0.12, 0.17, 0.26]],
+        [0.30, [0.30, 0.27, 0.32]],
+        [0.52, [0.46, 0.50, 0.56]],
+        [0.74, [0.24, 0.26, 0.36]],
+        [0.84, [0.12, 0.16, 0.26]],
+        [1.00, [0.10, 0.15, 0.24]],
+      ];
+      const fogStops = [
+        [0.00, [0.06, 0.10, 0.16]],
+        [0.22, [0.09, 0.13, 0.20]],
+        [0.30, [0.24, 0.22, 0.27]],
+        [0.52, [0.30, 0.36, 0.43]],
+        [0.74, [0.11, 0.16, 0.22]],
+        [0.84, [0.07, 0.11, 0.17]],
+        [1.00, [0.06, 0.10, 0.16]],
+      ];
+      const sunIntStops = [
+        [0.00, 0.42], [0.22, 0.38], [0.29, 1.15],
+        [0.50, 1.85], [0.74, 0.92], [0.83, 0.46], [1.00, 0.42],
+      ];
+
+      function computeAtmosphere(hour) {
+        const t = clamp(hour / 24, 0, 1);
+        const sunColor = sampleStops(sunColorStops, t);
+        const ambient = sampleStops(ambientStops, t);
+        const fogColor = sampleStops(fogStops, t);
+        const sunIntensity = sampleStops(sunIntStops, t);
+        let pitchDeg;
+        if (hour >= 5.5 && hour <= 19.5) {
+          pitchDeg = lerp(16, 164, (hour - 5.5) / 14);
+        } else {
+          const nt = hour > 19.5 ? (hour - 19.5) / 10 : (hour + 4.5) / 10;
+          pitchDeg = lerp(30, 150, clamp(nt, 0, 1));
+        }
+        const pr = pitchDeg * Math.PI / 180;
+        const yr = -0.62;
+        const sunDir = normalize3([Math.cos(pr) * Math.sin(yr), Math.sin(pr), Math.cos(pr) * Math.cos(yr)]);
+        const fogDensity = lerp(0.022, 0.011, clamp(sunIntensity / 1.8, 0, 1));
+        let label = 'Đêm';
+        if (hour >= 5 && hour < 8) label = 'Bình minh';
+        else if (hour >= 8 && hour < 17) label = 'Ban ngày';
+        else if (hour >= 17 && hour < 20) label = 'Hoàng hôn';
+        return { sunDir, sunColor, sunIntensity, ambient, fogColor, fogDensity, label };
+      }
+
+      // ============================================================
+      // 8. Controls (Multi-Touch Virtual Joystick + Action Pad + Keyboard)
+      // ============================================================
+      const joyZone = document.getElementById('joystickZone');
+      const joyKnob = document.getElementById('joystickKnob');
+      let joyPointerId = null;
+      let joyVec = { x: 0, y: 0 };
+
+      function updateJoystick(clientX, clientY) {
+        const rect = joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + rect.height * 0.5;
+        const maxR = rect.width * 0.36;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const len = Math.hypot(dx, dy);
+        if (len > maxR) {
+          dx = dx / len * maxR;
+          dy = dy / len * maxR;
+        }
+        joyKnob.style.transform = `translate(calc(-50% + ${dx.toFixed(1)}px), calc(-50% + ${dy.toFixed(1)}px))`;
+        joyVec.x = dx / maxR;
+        joyVec.y = dy / maxR;
+      }
+
+      function resetJoystick() {
+        joyPointerId = null;
+        joyVec.x = 0; joyVec.y = 0;
+        joyKnob.style.transform = 'translate(-50%, -50%)';
+      }
+
+      joyZone.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        joyPointerId = e.pointerId;
+        joyZone.setPointerCapture(e.pointerId);
+        updateJoystick(e.clientX, e.clientY);
+      });
+      joyZone.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== joyPointerId) return;
+        e.preventDefault();
+        updateJoystick(e.clientX, e.clientY);
+      });
+      joyZone.addEventListener('pointerup', (e) => { if (e.pointerId === joyPointerId) resetJoystick(); });
+      joyZone.addEventListener('pointercancel', (e) => { if (e.pointerId === joyPointerId) resetJoystick(); });
+
+      // Action triggers
+      const toastEl = document.getElementById('statusToast');
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toastEl.style.opacity = '0.72'; }, 2200);
+      }
+
+      function triggerShake(amp, dur) {
+        state.camShakeAmp = Math.max(state.camShakeAmp, amp);
+        state.camShakeDur = Math.max(state.camShakeDur, dur);
+        state.camShakeTimer = Math.max(state.camShakeTimer, dur);
+      }
+
+      function triggerFlash(color) {
+        state.player.flash = 1.0;
+        state.player.flashColor = color || [1, 1, 1];
+        if (!color) showToast('Hit-Flash test (_FlashAmount)');
+      }
+
+      function triggerDodge() {
+        const p = state.player;
+        if (p.dodgeTimer > 0 || p.dodgeCd > 0) return;
+        let dx = p.moveX, dz = p.moveZ;
+        if (Math.hypot(dx, dz) < 0.05) { dx = p.facingX; dz = 0; }
+        const len = Math.hypot(dx, dz) || 1;
+        p.dodgeDirX = dx / len; p.dodgeDirZ = dz / len;
+        p.dodgeTimer = 0.22;
+        p.dodgeCd = 0.58;
+        p.flash = 0.9;
+        p.flashColor = [0.22, 0.94, 1.0];
+        triggerShake(0.14, 0.14);
+      }
+
+      function triggerSlash() {
+        const p = state.player;
+        if (p.slashCd > 0) return;
+        p.slashTimer = 0.22;
+        p.slashCd = 0.34;
+        triggerShake(0.18, 0.12);
+        // Spawn cyan plasma sparks
+        const dir = p.facingX >= 0 ? 1 : -1;
+        for (let i = 0; i < 9; i++) {
+          const ang = (Math.random() - 0.5) * 1.4;
+          const spd = 2.5 + Math.random() * 3.5;
+          state.particles.push({
+            kind: 'spark',
+            x: p.x + dir * 0.9,
+            y: 0.95 + (Math.random() - 0.5) * 0.3,
+            z: p.z + (Math.random() - 0.5) * 0.4,
+            vx: Math.cos(ang) * spd * dir,
+            vy: 0.6 + Math.random() * 1.8,
+            vz: Math.sin(ang) * spd,
+            life: 0,
+            maxLife: 0.28 + Math.random() * 0.16,
+            size: 0.22 + Math.random() * 0.16,
+          });
+        }
+        // Playful feedback if slashing right next to Volt-Raptor
+        if (Math.hypot(state.raptor.x - p.x, state.raptor.z - p.z) < 2.2) {
+          state.raptor.flash = 0.9;
+        }
+      }
+
+      function triggerChainDash() {
+        const r = state.raptor;
+        if (r.dashCd > 0) return;
+        r.dashTimer = 0.65;
+        r.dashCd = 3.0;
+        r.flash = 1.0;
+        r.dashAngle = Math.atan2(r.z - state.player.z, r.x - state.player.x);
+        triggerShake(0.28, 0.28);
+        showToast('Volt-Raptor: CHAIN DASH!');
+        for (let i = 0; i < 14; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          state.particles.push({
+            kind: 'spark',
+            x: r.x, y: 0.8 + Math.random() * 0.5, z: r.z,
+            vx: Math.cos(ang) * (2.5 + Math.random() * 3.5),
+            vy: 1.0 + Math.random() * 2.0,
+            vz: Math.sin(ang) * (2.5 + Math.random() * 3.5),
+            life: 0,
+            maxLife: 0.35 + Math.random() * 0.2,
+            size: 0.26 + Math.random() * 0.18,
+          });
+        }
+      }
+
+      function bindTouchBtn(id, fn) {
+        const el = document.getElementById(id);
+        el.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          el.classList.add('is-pressed');
+          fn();
+        });
+        const release = () => el.classList.remove('is-pressed');
+        el.addEventListener('pointerup', release);
+        el.addEventListener('pointercancel', release);
+        el.addEventListener('pointerleave', release);
+      }
+
+      bindTouchBtn('slashBtn', triggerSlash);
+      bindTouchBtn('dodgeBtn', triggerDodge);
+      bindTouchBtn('chainBtn', triggerChainDash);
+
+      const sprintBtn = document.getElementById('sprintBtn');
+      const sprintStateEl = document.getElementById('sprintState');
+      bindTouchBtn('sprintBtn', () => {
+        state.player.sprintToggle = !state.player.sprintToggle;
+        sprintBtn.setAttribute('aria-pressed', String(state.player.sprintToggle));
+        sprintStateEl.textContent = state.player.sprintToggle ? 'ON' : 'OFF';
+        sprintBtn.style.borderColor = state.player.sprintToggle ? 'var(--primary)' : 'var(--border)';
+      });
+
+      // Top HUD controls
+      const toggleControlsBtn = document.getElementById('toggleControlsBtn');
+      const lightingPanel = document.getElementById('lightingPanel');
+      toggleControlsBtn.addEventListener('click', () => {
+        const open = lightingPanel.classList.toggle('hidden') === false;
+        lightingPanel.classList.toggle('flex', open);
+        toggleControlsBtn.setAttribute('aria-expanded', String(open));
+      });
+
+      const timeSlider = document.getElementById('timeSlider');
+      const phaseBadge = document.getElementById('phaseBadge');
+      const presetHours = [17.8, 23.0, 6.2, 12.5];
+      let presetIdx = 0;
+
+      timeSlider.addEventListener('input', () => {
+        state.timeOfDay = parseFloat(timeSlider.value);
+      });
+      document.getElementById('presetBtn').addEventListener('click', () => {
+        presetIdx = (presetIdx + 1) % presetHours.length;
+        state.timeOfDay = presetHours[presetIdx];
+        timeSlider.value = String(state.timeOfDay);
+      });
+      const pauseTimeBtn = document.getElementById('pauseTimeBtn');
+      pauseTimeBtn.addEventListener('click', () => {
+        state.pauseTime = !state.pauseTime;
+        pauseTimeBtn.textContent = state.pauseTime ? 'Chạy giờ' : 'Dừng giờ';
+      });
+      document.getElementById('zoomOutBtn').addEventListener('click', () => {
+        state.zoom = clamp(state.zoom + 0.12, 0.72, 1.40);
+      });
+      document.getElementById('zoomInBtn').addEventListener('click', () => {
+        state.zoom = clamp(state.zoom - 0.12, 0.72, 1.40);
+      });
+      document.getElementById('flashBtn').addEventListener('click', () => triggerFlash());
+
+      // Keyboard + mouse wheel support
+      const keys = new Set();
+      window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        keys.add(k);
+        if (k === ' ') { e.preventDefault(); triggerDodge(); }
+        else if (k === 'j' || k === 'f') triggerSlash();
+        else if (k === 'q') triggerChainDash();
+        else if (k === 'h') triggerFlash();
+      });
+      window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+      canvas.addEventListener('wheel', (e) => {
+        state.zoom = clamp(state.zoom + Math.sign(e.deltaY) * 0.08, 0.72, 1.40);
+      }, { passive: true });
+
+      // Simple XZ collision resolver against solid boxes
+      function resolveCollisions(x, z, radius) {
+        x = clamp(x, -16, 16);
+        z = clamp(z, -16, 16);
+        for (let i = 0; i < boxes.length; i++) {
+          const b = boxes[i];
+          if (!b.solid || b.rotY !== 0 && Math.abs(b.rotY) > 0.35) {
+            if (!b.solid) continue;
+          }
+          const hx = b.scale[0] * 0.5 + radius;
+          const hz = b.scale[2] * 0.5 + radius;
+          const dx = x - b.pos[0];
+          const dz = z - b.pos[2];
+          if (Math.abs(dx) < hx && Math.abs(dz) < hz) {
+            const ox = hx - Math.abs(dx);
+            const oz = hz - Math.abs(dz);
+            if (ox < oz) x += dx >= 0 ? ox : -ox;
+            else z += dz >= 0 ? oz : -oz;
+          }
+        }
+        return [x, z];
+      }
+
+      // ============================================================
+      // 9. Resize & Main Render Loop
+      // ============================================================
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+        const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w; canvas.height = h;
+        }
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      const fpsEl = document.getElementById('fpsLabel');
+      const chainCdEl = document.getElementById('chainCd');
+      const chainBtnEl = document.getElementById('chainBtn');
+
+      let lastTs = performance.now();
+      let fpsFrames = 0, fpsAccum = 0;
+      let elapsed = 0;
+      let afterimageSpawnTimer = 0;
+
+      function setWorldAttribs(vbo) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+        const stride = 8 * 4;
+        gl.enableVertexAttribArray(W.a.aPos);
+        gl.vertexAttribPointer(W.a.aPos, 3, gl.FLOAT, false, stride, 0);
+        gl.enableVertexAttribArray(W.a.aNorm);
+        gl.vertexAttribPointer(W.a.aNorm, 3, gl.FLOAT, false, stride, 3 * 4);
+        gl.enableVertexAttribArray(W.a.aUV);
+        gl.vertexAttribPointer(W.a.aUV, 2, gl.FLOAT, false, stride, 6 * 4);
+      }
+
+      function setQuadAttribs(vbo, locs) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+        const stride = 5 * 4;
+        gl.enableVertexAttribArray(locs.a.aPos);
+        gl.vertexAttribPointer(locs.a.aPos, 3, gl.FLOAT, false, stride, 0);
+        gl.enableVertexAttribArray(locs.a.aUV);
+        gl.vertexAttribPointer(locs.a.aUV, 2, gl.FLOAT, false, stride, 3 * 4);
+      }
+
+      function bindTexUnit(unit, tex, loc) {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+        gl.uniform1i(loc, unit);
+      }
+
+      function frame(now) {
+        requestAnimationFrame(frame);
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) * 0.001));
+        lastTs = now;
+        elapsed += dt;
+
+        fpsFrames++; fpsAccum += dt;
+        if (fpsAccum >= 0.4) {
+          fpsEl.textContent = `${Math.round(fpsFrames / fpsAccum)} FPS`;
+          fpsFrames = 0; fpsAccum = 0;
+        }
+
+        resizeCanvas();
+
+        // Advance day/night clock slowly (1 full cycle ~ 4.5 minutes)
+        if (!state.pauseTime) {
+          state.timeOfDay = (state.timeOfDay + dt * (24 / 270)) % 24;
+          timeSlider.value = state.timeOfDay.toFixed(2);
+        }
+        const atm = computeAtmosphere(state.timeOfDay);
+        const hh = String(Math.floor(state.timeOfDay)).padStart(2, '0');
+        const mm = String(Math.floor((state.timeOfDay % 1) * 60)).padStart(2, '0');
+        phaseBadge.textContent = `${hh}:${mm} · ${atm.label}`;
+
+        // Movement input (joystick + keyboard merged)
+        let ix = joyVec.x, iy = joyVec.y;
+        if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
+        if (keys.has('d') || keys.has('arrowright')) ix += 1;
+        if (keys.has('w') || keys.has('arrowup')) iy -= 1;
+        if (keys.has('s') || keys.has('arrowdown')) iy += 1;
+        const ilen = Math.hypot(ix, iy);
+        if (ilen > 1) { ix /= ilen; iy /= ilen; }
+
+        const p = state.player;
+        p.moveX = ix; p.moveZ = iy;
+        if (Math.abs(ix) > 0.06 && p.dodgeTimer <= 0) p.facingX = ix >= 0 ? 1 : -1;
+
+        p.dodgeCd = Math.max(0, p.dodgeCd - dt);
+        p.slashCd = Math.max(0, p.slashCd - dt);
+        p.slashTimer = Math.max(0, p.slashTimer - dt);
+        p.flash = Math.max(0, p.flash - dt * 6.5);
+
+        const sprinting = (p.sprintToggle || keys.has('shift')) && ilen > 0.08;
+        let moveSpd = sprinting ? 7.8 : 5.2;
+
+        if (p.dodgeTimer > 0) {
+          p.dodgeTimer = Math.max(0, p.dodgeTimer - dt);
+          p.x += p.dodgeDirX * 12.8 * dt;
+          p.z += p.dodgeDirZ * 12.8 * dt;
+          afterimageSpawnTimer -= dt;
+          if (afterimageSpawnTimer <= 0) {
+            afterimageSpawnTimer = 0.045;
+            state.afterimages.push({ x: p.x, z: p.z, facingX: p.facingX, life: 0.24, maxLife: 0.24 });
+          }
+        } else {
+          p.x += ix * moveSpd * dt;
+          p.z += iy * moveSpd * dt;
+        }
+        [p.x, p.z] = resolveCollisions(p.x, p.z, 0.42);
+        if (ilen > 0.08 && p.dodgeTimer <= 0) p.bobPhase += dt * (sprinting ? 16 : 12);
+        else p.bobPhase = 0;
+
+        // Volt-Raptor companion AI & Chain Dash
+        const r = state.raptor;
+        r.dashCd = Math.max(0, r.dashCd - dt);
+        r.flash = Math.max(0, r.flash - dt * 5.0);
+
+        if (r.dashTimer > 0) {
+          r.dashTimer = Math.max(0, r.dashTimer - dt);
+          const prevX = r.x, prevZ = r.z;
+          r.dashAngle += dt * 11.5;
+          const radius = 2.6 + Math.sin(r.dashTimer * 18) * 0.6;
+          r.x = p.x + Math.cos(r.dashAngle) * radius;
+          r.z = p.z + Math.sin(r.dashAngle) * radius;
+          r.facingX = (r.x - prevX) >= 0 ? -1 : 1; // Raptor base sprite faces LEFT
+          if (Math.random() < 0.7) {
+            state.lightningBolts.push({ x: r.x, y: 0.85, z: r.z, life: 0.22, maxLife: 0.22, size: 1.15 });
+          }
+          r.bobPhase += dt * 22;
+        } else {
+          const targetX = p.x + (p.facingX >= 0 ? -2.1 : 2.1);
+          const targetZ = p.z + 0.7;
+          const dx = targetX - r.x, dz = targetZ - r.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 1.35) {
+            const spd = dist > 5.0 ? 7.6 : 4.9;
+            r.x += (dx / dist) * spd * dt;
+            r.z += (dz / dist) * spd * dt;
+            r.facingX = dx >= 0 ? -1 : 1; // Raptor base sprite faces LEFT
+            r.bobPhase += dt * 13;
+          } else {
+            r.bobPhase += dt * 2.5;
+          }
+        }
+        [r.x, r.z] = resolveCollisions(r.x, r.z, 0.45);
+
+        if (r.dashCd > 0.05) {
+          chainCdEl.textContent = r.dashCd.toFixed(1) + 's';
+          chainBtnEl.style.opacity = '0.62';
+        } else {
+          chainCdEl.textContent = 'Q';
+          chainBtnEl.style.opacity = '1';
+        }
+
+        // Update particles & afterimages
+        for (let i = state.afterimages.length - 1; i >= 0; i--) {
+          state.afterimages[i].life -= dt;
+          if (state.afterimages[i].life <= 0) state.afterimages.splice(i, 1);
+        }
+        for (let i = state.lightningBolts.length - 1; i >= 0; i--) {
+          state.lightningBolts[i].life -= dt;
+          if (state.lightningBolts[i].life <= 0) state.lightningBolts.splice(i, 1);
+        }
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const pt = state.particles[i];
+          pt.life += dt;
+          pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.z += pt.vz * dt;
+          if (pt.kind === 'ember') {
+            pt.vx += Math.sin(elapsed * 4 + i) * 0.2 * dt;
+            if (pt.life >= pt.maxLife) {
+              pt.x = campfirePos[0] + (Math.random() - 0.5) * 0.5;
+              pt.y = 0.35;
+              pt.z = campfirePos[2] + (Math.random() - 0.5) * 0.5;
+              pt.life = 0;
+            }
+          } else if (pt.kind === 'dust') {
+            if (pt.life >= pt.maxLife) { pt.life = 0; pt.vx = -pt.vx; pt.vy = -pt.vy; }
+          } else if (pt.life >= pt.maxLife) {
+            state.particles.splice(i, 1);
+          }
+        }
+
+        // Smooth camera follow + zoom + shake
+        const camOffsetY = 10.6 * state.zoom;
+        const camOffsetZ = 13.8 * state.zoom;
+        state.camPos[0] = lerp(state.camPos[0], p.x, Math.min(1, dt * 6.5));
+        state.camPos[1] = lerp(state.camPos[1], camOffsetY, Math.min(1, dt * 6.5));
+        state.camPos[2] = lerp(state.camPos[2], p.z + camOffsetZ, Math.min(1, dt * 6.5));
+
+        let shakeX = 0, shakeY = 0;
+        if (state.camShakeTimer > 0) {
+          state.camShakeTimer = Math.max(0, state.camShakeTimer - dt);
+          const k = state.camShakeTimer / Math.max(0.01, state.camShakeDur);
+          shakeX = (Math.random() - 0.5) * 2 * state.camShakeAmp * k;
+          shakeY = (Math.random() - 0.5) * 2 * state.camShakeAmp * k;
+        } else {
+          state.camShakeAmp = 0;
+        }
+
+        const eye = [state.camPos[0] + shakeX, state.camPos[1] + shakeY, state.camPos[2]];
+        const look = [state.camPos[0] + shakeX, 0.75 + shakeY, state.camPos[2] - camOffsetZ];
+        const aspect = canvas.width / Math.max(1, canvas.height);
+        const proj = mat4Perspective(35 * Math.PI / 180, aspect, 0.3, 120);
+        const view = mat4LookAt(eye, look, [0, 1, 0]);
+        const viewProj = mat4Multiply(proj, view);
+
+        // Campfire flicker & Obelisk pulse
+        const fireFlick = 2.0 + Math.sin(elapsed * 9.5) * 0.25 + Math.sin(elapsed * 17.3) * 0.16;
+        const obPulse = (Math.sin(elapsed * 1.7) + 1) * 0.5;
+        const obIntensity = lerp(1.65, 2.95, obPulse);
+        const obEmissionBoost = lerp(1.2, 2.4, obPulse);
+        const fireLightPos = [campfirePos[0], 0.95, campfirePos[2] + 0.15];
+
+        // Begin Frame
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.clearColor(atm.fogColor[0], atm.fogColor[1], atm.fogColor[2], 1.0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+        gl.enable(gl.DEPTH_TEST);
+        gl.disable(gl.BLEND);
+
+        // ----- Pass A: 3D World Geometry -----
+        gl.useProgram(worldProg);
+        gl.uniformMatrix4fv(W.u.uViewProj, false, viewProj);
+        gl.uniform3fv(W.u.uSunDir, atm.sunDir);
+        gl.uniform3fv(W.u.uSunColor, atm.sunColor);
+        gl.uniform1f(W.u.uSunIntensity, atm.sunIntensity);
+        gl.uniform3fv(W.u.uAmbient, atm.ambient);
+        gl.uniform3fv(W.u.uFogColor, atm.fogColor);
+        gl.uniform1f(W.u.uFogDensity, atm.fogDensity);
+        gl.uniform3fv(W.u.uCamPos, eye);
+        gl.uniform3fv(W.u.uFirePos, fireLightPos);
+        gl.uniform1f(W.u.uFireIntensity, fireFlick);
+        gl.uniform3fv(W.u.uObeliskPos, obeliskPos);
+        gl.uniform1f(W.u.uObeliskIntensity, obIntensity);
+        gl.uniform3fv(W.u.uPlayerPos, [p.x, 0, p.z]);
+        gl.uniform3fv(W.u.uRaptorPos, [r.x, 0, r.z]);
+
+        // Ground
+        setWorldAttribs(groundVBO);
+        gl.uniformMatrix4fv(W.u.uModel, false, mat4Identity());
+        gl.uniform2f(W.u.uUVScale, 10.0, 10.0);
+        gl.uniform1f(W.u.uEmissionBoost, 0.0);
+        gl.uniform1f(W.u.uIsGround, 1.0);
+        bindTexUnit(0, texGround.albedo, W.u.uAlbedo);
+        bindTexUnit(1, texGround.emission, W.u.uEmission);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+        // Ruins, crates, shelter, Obelisk monolith
+        setWorldAttribs(cubeVBO);
+        gl.uniform1f(W.u.uIsGround, 0.0);
+        for (let i = 0; i < boxes.length; i++) {
+          const b = boxes[i];
+          const matPack = b.mat === 'obelisk' ? texObelisk : texRuin;
+          gl.uniformMatrix4fv(W.u.uModel, false, mat4TRS(b.pos, b.rotX || 0, b.rotY || 0, b.scale));
+          gl.uniform2f(W.u.uUVScale, b.mat === 'obelisk' ? 1.0 : Math.max(1, Math.round(b.scale[0] * 0.5)), 1.0);
+          gl.uniform1f(W.u.uEmissionBoost, b.mat === 'obelisk' ? obEmissionBoost : 0.0);
+          bindTexUnit(0, matPack.albedo, W.u.uAlbedo);
+          bindTexUnit(1, matPack.emission, W.u.uEmission);
+          gl.drawArrays(gl.TRIANGLES, 0, 36);
+        }
+
+        // Hovering Obelisk crystal
+        const crystalPos = [0, 8.2 + Math.sin(elapsed * 2.1) * 0.25, -8.5];
+        gl.uniformMatrix4fv(W.u.uModel, false, mat4TRS(crystalPos, 0.78, elapsed * 0.85, [0.7, 0.7, 0.7]));
+        gl.uniform2f(W.u.uUVScale, 1.0, 1.0);
+        gl.uniform1f(W.u.uEmissionBoost, obEmissionBoost * 1.35);
+        bindTexUnit(0, texObelisk.albedo, W.u.uAlbedo);
+        bindTexUnit(1, texObelisk.emission, W.u.uEmission);
+        gl.drawArrays(gl.TRIANGLES, 0, 36);
+
+        // ----- Pass B: HD-2D Lit Pixel Sprites -----
+        gl.useProgram(spriteProg);
+        setQuadAttribs(spriteQuadVBO, S);
+        gl.uniformMatrix4fv(S.u.uViewProj, false, viewProj);
+        gl.uniform3fv(S.u.uSunDir, atm.sunDir);
+        gl.uniform3fv(S.u.uSunColor, atm.sunColor);
+        gl.uniform1f(S.u.uSunIntensity, atm.sunIntensity);
+        gl.uniform3fv(S.u.uAmbient, atm.ambient);
+        gl.uniform3fv(S.u.uFogColor, atm.fogColor);
+        gl.uniform1f(S.u.uFogDensity, atm.fogDensity);
+        gl.uniform3fv(S.u.uCamPos, eye);
+        gl.uniform3fv(S.u.uFirePos, fireLightPos);
+        gl.uniform1f(S.u.uFireIntensity, fireFlick);
+        gl.uniform3fv(S.u.uObeliskPos, obeliskPos);
+        gl.uniform1f(S.u.uObeliskIntensity, obIntensity);
+
+        const drawSprite = (pack, pos, scale, flipX, opts) => {
+          const o = opts || {};
+          gl.uniformMatrix4fv(S.u.uModel, false, mat4TRS(pos, 0.22, 0, [scale[0], scale[1], 1]));
+          gl.uniform1f(S.u.uFlipX, flipX);
+          gl.uniform1f(S.u.uWindSway, o.sway || 0);
+          gl.uniform3fv(S.u.uTint, o.tint || [1, 1, 1]);
+          gl.uniform3fv(S.u.uFlashColor, o.flashColor || [1, 1, 1]);
+          gl.uniform1f(S.u.uFlashAmount, o.flash || 0);
+          gl.uniform1f(S.u.uAlphaMul, o.alpha !== undefined ? o.alpha : 1);
+          gl.uniform1f(S.u.uEmissionIntensity, o.emiss !== undefined ? o.emiss : 2.1);
+          bindTexUnit(0, pack.albedo, S.u.uAlbedo);
+          bindTexUnit(1, pack.normal, S.u.uNormal);
+          bindTexUnit(2, pack.emission, S.u.uEmission);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        };
+
+        // Grass tufts with gentle breeze sway
+        for (let i = 0; i < grassSpots.length; i++) {
+          const [gx, gz, gf] = grassSpots[i];
+          const sway = Math.sin(elapsed * 2.2 + i * 1.1) * 0.08;
+          drawSprite(texGrass, [gx, 0, gz], [1.05, 1.05], gf, { sway, emiss: 0.0 });
+        }
+
+        // Campfire (animated 2-frame pixel flame)
+        const fireFrame = Math.floor(elapsed * 6.5) % 2 === 0 ? texFire0 : texFire1;
+        drawSprite(fireFrame, campfirePos, [1.5, 1.5], 1, { emiss: 2.35 });
+
+        // Volt-Raptor
+        const rBob = Math.abs(Math.sin(r.bobPhase)) * (r.dashTimer > 0 ? 0.24 : 0.11);
+        drawSprite(texRaptor, [r.x, rBob, r.z], [2.25, 2.25], r.facingX, {
+          flash: r.flash,
+          flashColor: [0.35, 0.96, 1.0],
+          emiss: r.dashTimer > 0 ? 3.5 : 2.25,
+        });
+
+        // Survivor
+        const pBob = Math.abs(Math.sin(p.bobPhase)) * (p.dodgeTimer > 0 ? 0.16 : 0.12);
+        const squashX = p.dodgeTimer > 0 ? 1.18 : (1.0 - Math.sin(p.bobPhase) * 0.04);
+        const squashY = p.dodgeTimer > 0 ? 0.84 : (1.0 + Math.sin(p.bobPhase) * 0.04);
+        drawSprite(texSurvivor, [p.x, pBob, p.z], [2.15 * squashX, 2.15 * squashY], p.facingX, {
+          flash: p.flash,
+          flashColor: p.flashColor,
+          emiss: 2.45,
+        });
+
+        // ----- Pass C: Additive Bloom Halos, Obelisk Sky-Beam, Slash & Particles -----
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+        gl.depthMask(false);
+        gl.useProgram(vfxProg);
+        setQuadAttribs(vfxQuadVBO, V);
+        gl.uniformMatrix4fv(V.u.uViewProj, false, viewProj);
+        bindTexUnit(0, texGlow, V.u.uTex);
+
+        const drawGlow = (pos, scale, rotZ, col) => {
+          const sx = scale[0], sy = scale[1];
+          const cz = Math.cos(rotZ), sz = Math.sin(rotZ);
+          const m = new Float32Array([
+             cz * sx,  sz * sx, 0, 0,
+            -sz * sy,  cz * sy, 0, 0,
+             0,        0,       1, 0,
+             pos[0],   pos[1],  pos[2], 1
+          ]);
+          gl.uniformMatrix4fv(V.u.uModel, false, m);
+          gl.uniform4fv(V.u.uColor, col);
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+        };
+
+        // Terminal Obelisk cyan sky-beam & halo
+        drawGlow([0, 9.0, -8.5], [2.8, 18.0], 0, [0.14, 0.90, 1.0, 0.24 + obPulse * 0.14]);
+        drawGlow([0, 8.2, -8.4], [4.2, 4.2], 0, [0.18, 0.92, 1.0, 0.42 + obPulse * 0.20]);
+        // Campfire warm bloom halo
+        drawGlow([campfirePos[0], 0.95, campfirePos[2] + 0.15], [4.4 + fireFlick * 0.25, 3.8 + fireFlick * 0.2], 0, [1.0, 0.48, 0.14, 0.36]);
+        // Dodge afterimages
+        for (let i = 0; i < state.afterimages.length; i++) {
+          const a = state.afterimages[i];
+          const k = a.life / a.maxLife;
+          drawGlow([a.x, 1.0, a.z], [1.6, 2.2], 0, [0.18, 0.92, 1.0, k * 0.48]);
+        }
+        // Lightning bolts during Volt-Raptor Chain Dash
+        for (let i = 0; i < state.lightningBolts.length; i++) {
+          const b = state.lightningBolts[i];
+          const k = b.life / b.maxLife;
+          drawGlow([b.x, b.y, b.z], [b.size * 1.4, b.size * 2.1], Math.random() * 1.2, [0.28, 0.95, 1.0, k * 0.72]);
+        }
+        // Spear slash cyan arc
+        if (p.slashTimer > 0) {
+          const k = p.slashTimer / 0.22;
+          const dir = p.facingX >= 0 ? 1 : -1;
+          drawGlow([p.x + dir * 1.25, 1.05, p.z + 0.2], [2.8, 1.35], dir * (-0.5 + (1 - k) * 1.4), [0.25, 0.96, 1.0, k * 0.95]);
+          drawGlow([p.x + dir * 1.35, 1.05, p.z + 0.25], [1.9, 0.55], dir * (-0.5 + (1 - k) * 1.4), [0.85, 1.0, 1.0, k * 0.90]);
+        }
+        // Embers, dust motes & sparks
+        for (let i = 0; i < state.particles.length; i++) {
+          const pt = state.particles[i];
+          const k = pt.life / pt.maxLife;
+          if (pt.kind === 'ember') {
+            drawGlow([pt.x, pt.y, pt.z], [pt.size * 1.9, pt.size * 1.9], 0, [1.0, 0.62, 0.20, (1 - k) * 0.85]);
+          } else if (pt.kind === 'dust') {
+            const fade = Math.sin(k * Math.PI);
+            drawGlow([pt.x, pt.y, pt.z], [pt.size, pt.size], 0, [0.45, 0.85, 0.95, fade * 0.22]);
+          } else {
+            drawGlow([pt.x, pt.y, pt.z], [pt.size * 1.8, pt.size * 1.8], 0, [0.35, 0.96, 1.0, (1 - k) * 0.95]);
+          }
+        }
+
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+      }
+
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
