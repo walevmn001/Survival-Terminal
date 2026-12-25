@@ -20,6 +20,36 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Free disk space on runner
+        shell: bash
+        run: |
+          echo "=== Disk space BEFORE cleanup ==="
+          df -h /
+          sudo rm -rf \
+            /usr/local/lib/android \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift \
+            /usr/local/graalvm \
+            /usr/local/share/boost \
+            /usr/share/miniconda \
+            /usr/local/julia* \
+            /opt/az \
+            /opt/microsoft \
+            /usr/local/share/powershell \
+            /usr/local/share/chromium \
+            /usr/local/share/vcpkg \
+            /usr/local/aws-cli \
+            /usr/local/aws-sam-cli \
+            /usr/lib/google-cloud-sdk \
+            /usr/local/google-cloud-sdk || true
+          sudo docker system prune -af --volumes || true
+          sudo apt-get clean || true
+          echo "=== Disk space AFTER cleanup ==="
+          df -h /
+
       - name: Cache Unity Library
         uses: actions/cache@v4
         with:
@@ -33,7 +63,7 @@ jobs:
         with:
           unity-version: '6000.0.x'
           build-targets: 'WebGL'
-          cache-installation: true
+          cache-installation: false
 
       - name: Activate Unity Personal License
         uses: buildalon/activate-unity-license@v3
@@ -45,6 +75,7 @@ jobs:
       - name: Build Unity WebGL Player (M0 Sandbox)
         shell: bash
         run: |
+          df -h /
           "$UNITY_EDITOR_PATH" \
             -batchmode \
             -nographics \
