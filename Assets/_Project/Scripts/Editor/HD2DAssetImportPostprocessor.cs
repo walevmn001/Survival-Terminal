@@ -61,10 +61,19 @@ namespace SurvivalTerminal.Editor
             importer.alphaIsTransparency = true;
             importer.wrapMode = TextureWrapMode.Clamp;
 
+            bool isIcon = path.Contains("/Icons/");
             var settings = new TextureImporterSettings();
             importer.ReadTextureSettings(settings);
-            settings.spriteAlignment = (int)SpriteAlignment.BottomCenter;
-            settings.spritePivot = new Vector2(0.5f, 0f);
+            if (isIcon)
+            {
+                settings.spriteAlignment = (int)SpriteAlignment.Center;
+                settings.spritePivot = new Vector2(0.5f, 0.5f);
+            }
+            else
+            {
+                settings.spriteAlignment = (int)SpriteAlignment.BottomCenter;
+                settings.spritePivot = new Vector2(0.5f, 0f);
+            }
             settings.spriteMeshType = SpriteMeshType.FullRect;
             importer.SetTextureSettings(settings);
         }

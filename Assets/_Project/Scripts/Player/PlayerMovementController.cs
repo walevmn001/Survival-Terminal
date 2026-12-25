@@ -29,6 +29,9 @@ namespace SurvivalTerminal.Player
         [Header("M0 Testing")]
         [SerializeField] private SpriteHitFlash hitFlash;
 
+        [Header("Survival Vitals (Optional)")]
+        [SerializeField] private PlayerVitals vitals;
+
         private CharacterController _controller;
         private Vector2 _moveInput;
         private Vector3 _facingDirection = Vector3.right;
@@ -67,6 +70,10 @@ namespace SurvivalTerminal.Player
             if (hitFlash == null)
             {
                 hitFlash = GetComponentInChildren<SpriteHitFlash>();
+            }
+            if (vitals == null)
+            {
+                vitals = GetComponent<PlayerVitals>();
             }
 
 #if ENABLE_INPUT_SYSTEM
@@ -126,7 +133,11 @@ namespace SurvivalTerminal.Player
 
             if (dodgePressed && !_isDodging && _dodgeCooldownTimer <= 0f)
             {
-                StartDodge(worldMoveDir.sqrMagnitude > 0.001f ? worldMoveDir : _facingDirection);
+                bool canDodge = vitals == null || vitals.TryConsumeStamina(vitals.DodgeStaminaCost);
+                if (canDodge)
+                {
+                    StartDodge(worldMoveDir.sqrMagnitude > 0.001f ? worldMoveDir : _facingDirection);
+                }
             }
 
             Vector3 horizontalVelocity;
@@ -145,8 +156,14 @@ namespace SurvivalTerminal.Player
             }
             else
             {
-                _isSprinting = sprintHeld && worldMoveDir.sqrMagnitude > 0.001f;
-                float targetSpeed = _isSprinting ? sprintSpeed : walkSpeed;
+                bool wantsSprint = sprintHeld && worldMoveDir.sqrMagnitude > 0.001f;
+                if (wantsSprint && vitals != null)
+                {
+                    wantsSprint = vitals.DrainSprintStamina(Time.deltaTime);
+                }
+                _isSprinting = wantsSprint;
+                float weightMult = vitals != null ? vitals.MoveSpeedMultiplier : 1f;
+                float targetSpeed = (_isSprinting ? sprintSpeed : walkSpeed) * weightMult;
                 horizontalVelocity = worldMoveDir * targetSpeed;
                 NormalizedSpeed = worldMoveDir.magnitude * (_isSprinting ? 1f : 0.65f);
             }
@@ -162,6 +179,22 @@ namespace SurvivalTerminal.Player
 
             Vector3 velocity = horizontalVelocity + Vector3.up * _verticalVelocity;
             _controller.Move(velocity * Time.deltaTime);
+        }
+
+        public void TeleportTo(Vector3 worldPosition)
+        {
+            if (_controller != null)
+            {
+                _controller.enabled = false;
+                transform.position = worldPosition;
+                _controller.enabled = true;
+            }
+            else
+            {
+                transform.position = worldPosition;
+            }
+            _verticalVelocity = 0f;
+            _isDodging = false;
         }
 
         private void StartDodge(Vector3 direction)

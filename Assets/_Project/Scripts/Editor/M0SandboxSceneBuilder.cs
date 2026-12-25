@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using System.IO;
 using SurvivalTerminal.Core;
+using SurvivalTerminal.Inventory;
 using SurvivalTerminal.Player;
 using SurvivalTerminal.Rendering;
 using SurvivalTerminal.UI;
+using SurvivalTerminal.World;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -14,8 +16,9 @@ using UnityEngine.SceneManagement;
 namespace SurvivalTerminal.Editor
 {
     /// <summary>
-    /// One-click Milestone M0 tooling: wires sprite Secondary Textures (_NormalMap, _EmissionMap),
-    /// creates URP materials & Global Volume profile, and generates Dev_HD2D_Sandbox.unity.
+    /// One-click Milestone M0/M1 tooling: wires sprite Secondary Textures (_NormalMap, _EmissionMap),
+    /// builds M1 ItemDataSO/RecipeSO assets, creates URP materials & Global Volume profile,
+    /// and generates Dev_HD2D_Sandbox.unity.
     /// </summary>
     public static class M0SandboxSceneBuilder
     {
@@ -38,22 +41,25 @@ namespace SurvivalTerminal.Editor
 
             string[] texGuids = AssetDatabase.FindAssets("t:Texture2D", new[] { SpritesRoot });
 
-            // Pass 1: Ensure companion Normal & Emission maps are imported first with proper flags.
+            // Pass 1: Ensure companion Normal & Emission maps (and UI Icons) are imported first.
             foreach (string guid in texGuids)
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
-                if (path.EndsWith("_Normal.png") || path.EndsWith("_Emission.png"))
+                if (path.EndsWith("_Normal.png") || path.EndsWith("_Emission.png") || path.Contains("/Icons/"))
                 {
                     AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
                 }
             }
 
-            // Pass 2: Wire SecondarySpriteTexture slots onto every base sprite sheet.
+            // Pass 2: Wire SecondarySpriteTexture slots onto every world base sprite sheet.
             int wiredCount = 0;
             foreach (string guid in texGuids)
             {
                 string path = AssetDatabase.GUIDToAssetPath(guid);
-                if (!path.EndsWith(".png") || path.EndsWith("_Normal.png") || path.EndsWith("_Emission.png"))
+                if (!path.EndsWith(".png") ||
+                    path.EndsWith("_Normal.png") ||
+                    path.EndsWith("_Emission.png") ||
+                    path.Contains("/Icons/"))
                 {
                     continue;
                 }
@@ -114,6 +120,7 @@ namespace SurvivalTerminal.Editor
             EnsureFolder(ScenesRoot);
 
             ReimportAndWireAllSprites();
+            M1ContentCatalog catalog = M1ContentAssetBuilder.BuildOrUpdateAllContentAssets();
 
             Material matSprite = CreateOrUpdateLitSpriteMaterial();
             Material matGround = CreateOrUpdateGroundMaterial();
@@ -155,11 +162,18 @@ namespace SurvivalTerminal.Editor
             // Terminal Obelisk (cold cyan focal landmark)
             BuildTerminalObelisk(new Vector3(0f, 0f, 8.5f), matObelisk, matRuin);
 
-            // Campfire (warm orange contrast light)
+            // Campfire (warm orange contrast light & M1 cooking station)
             BuildCampfire(new Vector3(-2.6f, 0f, -1.0f), matSprite);
 
-            // Player Survivor
-            GameObject player = BuildPlayer(new Vector3(0f, 0f, -2.5f), matSprite);
+            // Starter Scrap Workbench under the scrap shelter
+            BuildScrapWorkbench(new Vector3(-4.8f, 0f, 0.4f), matSprite);
+
+            // M1 Harvestable Resource Nodes & Radiation Zone
+            BuildM1ResourceNodes(envRoot.transform, matSprite, catalog);
+            BuildRadiationZone(envRoot.transform, new Vector3(4.8f, 0f, 9.8f), 5.5f);
+
+            // Player Survivor (with M1 Inventory, Crafting, Vitals, Interactor)
+            GameObject player = BuildPlayer(new Vector3(0f, 0f, -2.5f), matSprite, catalog);
 
             // Tamed Companion Volt-Raptor
             GameObject raptor = BuildCompanionRaptor(new Vector3(2.4f, 0f, -1.8f), matSprite);
@@ -186,11 +200,23 @@ namespace SurvivalTerminal.Editor
             camGO.transform.position = player.transform.position + new Vector3(0f, 11.5f, -14.5f);
             camGO.transform.rotation = Quaternion.Euler(38f, 0f, 0f);
 
-            // Mobile Touch HUD (runtime uGUI for WebGL / Android / PC mouse testing)
+            var interactor = player.GetComponent<PlayerInteractor>();
+            if (interactor != null)
+            {
+                var interSO = new SerializedObject(interactor);
+                interSO.FindProperty("cameraRig").objectReferenceValue = camRig;
+                interSO.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            // Mobile Survival HUD (Vitals, Hotbar, ACT, Joystick, Inventory/Crafting Modal)
             var hudGO = new GameObject("MobileTouchHUD");
             var hud = hudGO.AddComponent<MobileTouchHUD>();
             var hudSO = new SerializedObject(hud);
             hudSO.FindProperty("playerMovement").objectReferenceValue = player.GetComponent<PlayerMovementController>();
+            hudSO.FindProperty("playerVitals").objectReferenceValue = player.GetComponent<PlayerVitals>();
+            hudSO.FindProperty("playerInteractor").objectReferenceValue = interactor;
+            hudSO.FindProperty("inventory").objectReferenceValue = player.GetComponent<InventorySystem>();
+            hudSO.FindProperty("crafting").objectReferenceValue = player.GetComponent<CraftingSystem>();
             hudSO.FindProperty("dayNight").objectReferenceValue = dayNight;
             hudSO.FindProperty("cameraRig").objectReferenceValue = camRig;
             var flashProp = hudSO.FindProperty("flashTargets");
@@ -206,8 +232,8 @@ namespace SurvivalTerminal.Editor
             AssetDatabase.SaveAssets();
 
             Debug.Log(
-                $"[M0 Builder] Sandbox scene saved to {SandboxScenePath}. " +
-                "Press Play — WASD to move, Shift to sprint, Space to dodge, Scroll to zoom, H to test Hit Flash.");
+                $"[M0 Builder] M1 Sandbox scene saved to {SandboxScenePath}. " +
+                "WASD/Joystick to move, E/F/ACT to harvest, Tab/I/C/BAG to open Inventory & Crafting, 1-6 Hotbar.");
         }
 
         private static void BuildRuinsAndCover(Transform parent, Material matRuin, Material matSprite)
@@ -318,6 +344,11 @@ namespace SurvivalTerminal.Editor
             visual.AddComponent<HD2DBillboard>();
             visual.AddComponent<HD2DSpriteShadowSetup>();
 
+            var col = root.AddComponent<CapsuleCollider>();
+            col.radius = 0.45f;
+            col.height = 1.0f;
+            col.center = new Vector3(0f, 0.5f, 0f);
+
             var lightGO = new GameObject("Campfire_WarmLight");
             lightGO.transform.SetParent(root.transform);
             lightGO.transform.localPosition = new Vector3(0f, 0.9f, -0.15f);
@@ -328,9 +359,245 @@ namespace SurvivalTerminal.Editor
             pointLight.intensity = 6f;
             pointLight.shadows = LightShadows.Soft;
             lightGO.AddComponent<LightFlicker>();
+
+            var station = root.AddComponent<CraftingStation>();
+            station.Configure(CraftingStationType.Campfire, "Lửa Trại", 3.4f, 6f);
         }
 
-        private static GameObject BuildPlayer(Vector3 position, Material matSprite)
+        private static void BuildScrapWorkbench(Vector3 position, Material matSprite)
+        {
+            var root = new GameObject("ScrapWorkbench_Starter");
+            root.transform.position = position;
+
+            var visual = new GameObject("Visual");
+            visual.transform.SetParent(root.transform);
+            visual.transform.localPosition = Vector3.zero;
+            visual.transform.localScale = new Vector3(1.35f, 1.35f, 1f);
+            var sr = visual.AddComponent<SpriteRenderer>();
+            sr.sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/ScrapWorkbench_Idle.png");
+            sr.sharedMaterial = matSprite;
+            visual.AddComponent<HD2DBillboard>();
+            visual.AddComponent<HD2DSpriteShadowSetup>();
+
+            var col = root.AddComponent<BoxCollider>();
+            col.size = new Vector3(1.8f, 1.4f, 1.1f);
+            col.center = new Vector3(0f, 0.7f, 0f);
+
+            var lightGO = new GameObject("Workbench_CyanLight");
+            lightGO.transform.SetParent(root.transform);
+            lightGO.transform.localPosition = new Vector3(0f, 1.4f, -0.45f);
+            var pointLight = lightGO.AddComponent<Light>();
+            pointLight.type = LightType.Point;
+            pointLight.color = new Color(0.18f, 0.90f, 1.00f);
+            pointLight.range = 8f;
+            pointLight.intensity = 4.2f;
+            pointLight.shadows = LightShadows.None;
+
+            var station = root.AddComponent<CraftingStation>();
+            station.Configure(CraftingStationType.Workbench, "Bàn Chế Tạo", 3.6f, 0f);
+        }
+
+        private static void BuildM1ResourceNodes(Transform parent, Material matSprite, M1ContentCatalog catalog)
+        {
+            var nodesRoot = new GameObject("M1_ResourceNodes");
+            nodesRoot.transform.SetParent(parent);
+
+            Sprite treeSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/ScrapTree_Node.png");
+            Sprite rockSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/StoneBoulder_Node.png");
+            Sprite scrapSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/ScrapPile_Node.png");
+            Sprite berrySprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/BerryBush_Node.png");
+            Sprite podSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/SupplyPod_Node.png");
+
+            // 5 Scrap Trees
+            Vector3[] treeSpots =
+            {
+                new Vector3(-7.4f, 0f, -4.5f),
+                new Vector3(-8.2f, 0f, 4.2f),
+                new Vector3(-3.4f, 0f, 7.6f),
+                new Vector3(7.6f, 0f, 6.2f),
+                new Vector3(8.1f, 0f, -3.8f)
+            };
+            for (int i = 0; i < treeSpots.Length; i++)
+            {
+                CreateResourceNode(
+                    $"ScrapTree_{i:00}", nodesRoot.transform, treeSpots[i], treeSprite, matSprite,
+                    new Vector3(1.25f, 1.25f, 1f), 0.55f, 2.2f,
+                    "Cây Mục", ResourceNodeKind.Timber, catalog.Wood, 2, catalog.Fiber, 1,
+                    ToolType.Hatchet, 3f, 35f);
+            }
+
+            // 4 Stone Boulders
+            Vector3[] rockSpots =
+            {
+                new Vector3(-5.8f, 0f, -6.2f),
+                new Vector3(2.8f, 0f, -6.0f),
+                new Vector3(-6.8f, 0f, 6.4f),
+                new Vector3(7.2f, 0f, 0.8f)
+            };
+            for (int i = 0; i < rockSpots.Length; i++)
+            {
+                CreateResourceNode(
+                    $"StoneBoulder_{i:00}", nodesRoot.transform, rockSpots[i], rockSprite, matSprite,
+                    new Vector3(1.15f, 1.15f, 1f), 0.72f, 1.4f,
+                    "Tảng Đá", ResourceNodeKind.Stone, catalog.Stone, 2, catalog.Scrap, 0,
+                    ToolType.Pickaxe, 3f, 40f);
+            }
+
+            // 5 Scrap Piles (last spot sits inside the Radiation Zone for high-risk/high-reward loot)
+            Vector3[] scrapSpots =
+            {
+                new Vector3(3.8f, 0f, 1.6f),
+                new Vector3(6.2f, 0f, -2.6f),
+                new Vector3(-2.6f, 0f, 4.8f),
+                new Vector3(1.8f, 0f, -4.6f),
+                new Vector3(4.9f, 0f, 9.6f)
+            };
+            for (int i = 0; i < scrapSpots.Length; i++)
+            {
+                bool highYield = (i == scrapSpots.Length - 1);
+                CreateResourceNode(
+                    highYield ? "ScrapPile_RadHighYield" : $"ScrapPile_{i:00}",
+                    nodesRoot.transform, scrapSpots[i], scrapSprite, matSprite,
+                    highYield ? new Vector3(1.38f, 1.38f, 1f) : new Vector3(1.15f, 1.15f, 1f),
+                    0.78f, 1.4f,
+                    highYield ? "Xác Cơ Giới (Hiếm)" : "Bãi Phế Liệu",
+                    ResourceNodeKind.Scrap, catalog.Scrap, highYield ? 4 : 2,
+                    highYield ? catalog.RadGel : catalog.Stone, highYield ? 1 : 1,
+                    ToolType.Pickaxe, highYield ? 4f : 3f, 45f);
+            }
+
+            // 5 Berry Bushes
+            Vector3[] berrySpots =
+            {
+                new Vector3(-1.4f, 0f, -5.2f),
+                new Vector3(-4.2f, 0f, 3.0f),
+                new Vector3(2.2f, 0f, 4.4f),
+                new Vector3(5.8f, 0f, 3.4f),
+                new Vector3(-0.6f, 0f, 2.2f)
+            };
+            for (int i = 0; i < berrySpots.Length; i++)
+            {
+                CreateResourceNode(
+                    $"BerryBush_{i:00}", nodesRoot.transform, berrySpots[i], berrySprite, matSprite,
+                    new Vector3(1.05f, 1.05f, 1f), 0.6f, 1.1f,
+                    "Bụi Dâu Rừng", ResourceNodeKind.BerryBush, catalog.Berry, 2, catalog.Fiber, 1,
+                    ToolType.Hand, 2f, 25f);
+            }
+
+            // 2 Supply Pods (Water + Rad-Gel + Raw Meat rations)
+            CreateResourceNode(
+                "SupplyPod_Safe", nodesRoot.transform, new Vector3(0.4f, 0f, -5.6f), podSprite, matSprite,
+                new Vector3(1.15f, 1.15f, 1f), 0.65f, 1.6f,
+                "Hộp Tiếp Tế", ResourceNodeKind.SupplyPod, catalog.Water, 2, catalog.RadGel, 1,
+                ToolType.Hand, 2f, 60f);
+
+            CreateResourceNode(
+                "SupplyPod_East", nodesRoot.transform, new Vector3(5.6f, 0f, 7.6f), podSprite, matSprite,
+                new Vector3(1.15f, 1.15f, 1f), 0.65f, 1.6f,
+                "Hộp Tiếp Tế Y Tế", ResourceNodeKind.SupplyPod, catalog.RadGel, 2, catalog.RawMeat, 2,
+                ToolType.Hand, 2f, 60f);
+        }
+
+        private static void CreateResourceNode(
+            string name,
+            Transform parent,
+            Vector3 position,
+            Sprite sprite,
+            Material matSprite,
+            Vector3 visualScale,
+            float colliderRadius,
+            float colliderHeight,
+            string displayName,
+            ResourceNodeKind kind,
+            ItemDataSO primaryItem,
+            int primaryQty,
+            ItemDataSO bonusItem,
+            int bonusQty,
+            ToolType preferredTool,
+            float maxHealth,
+            float respawnSeconds)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent);
+            go.transform.position = position;
+
+            var col = go.AddComponent<CapsuleCollider>();
+            col.radius = colliderRadius;
+            col.height = colliderHeight;
+            col.center = new Vector3(0f, colliderHeight * 0.5f, 0f);
+
+            var visual = new GameObject("Visual");
+            visual.transform.SetParent(go.transform);
+            visual.transform.localPosition = Vector3.zero;
+            visual.transform.localScale = visualScale;
+
+            var sr = visual.AddComponent<SpriteRenderer>();
+            sr.sprite = sprite;
+            sr.sharedMaterial = matSprite;
+            visual.AddComponent<HD2DBillboard>();
+            visual.AddComponent<HD2DSpriteShadowSetup>();
+            var flash = visual.AddComponent<SpriteHitFlash>();
+
+            var node = go.AddComponent<ResourceNode>();
+            var so = new SerializedObject(node);
+            so.FindProperty("displayName").stringValue = displayName;
+            so.FindProperty("nodeKind").enumValueIndex = (int)kind;
+            so.FindProperty("primaryItem").objectReferenceValue = primaryItem;
+            so.FindProperty("primaryYieldPerHit").intValue = primaryQty;
+            so.FindProperty("bonusItem").objectReferenceValue = bonusItem;
+            so.FindProperty("bonusYieldPerHit").intValue = bonusQty;
+            so.FindProperty("preferredTool").enumValueIndex = (int)preferredTool;
+            so.FindProperty("maxHealth").floatValue = maxHealth;
+            so.FindProperty("respawnSeconds").floatValue = respawnSeconds;
+            so.FindProperty("pickupSpriteMaterial").objectReferenceValue = matSprite;
+            so.FindProperty("visualRoot").objectReferenceValue = visual.transform;
+            so.FindProperty("hitFlash").objectReferenceValue = flash;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void BuildRadiationZone(Transform parent, Vector3 position, float radius)
+        {
+            var root = new GameObject("RadiationZone_TerminalLeak");
+            root.transform.SetParent(parent);
+            root.transform.position = position;
+
+            // Thin glowing magenta-red hazard disc marking the radiation pocket on the 3D ground
+            var disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            disc.name = "HazardRing";
+            disc.transform.SetParent(root.transform);
+            disc.transform.localPosition = new Vector3(0f, 0.03f, 0f);
+            disc.transform.localScale = new Vector3(radius * 2f, 0.02f, radius * 2f);
+            Object.DestroyImmediate(disc.GetComponent<Collider>());
+
+            var ringMat = LoadOrCreateMaterial($"{MaterialsRoot}/Mat_RadZone.mat", Shader.Find("Universal Render Pipeline/Unlit"));
+            ringMat.SetColor("_BaseColor", new Color(0.96f, 0.14f, 0.42f, 0.24f));
+            ringMat.SetFloat("_Surface", 1f);
+            ringMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+            ringMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
+            ringMat.SetInt("_ZWrite", 0);
+            ringMat.renderQueue = (int)RenderQueue.Transparent;
+            EditorUtility.SetDirty(ringMat);
+            disc.GetComponent<Renderer>().sharedMaterial = ringMat;
+
+            var lightGO = new GameObject("RadHazard_Light");
+            lightGO.transform.SetParent(root.transform);
+            lightGO.transform.localPosition = new Vector3(0f, 1.8f, 0f);
+            var pointLight = lightGO.AddComponent<Light>();
+            pointLight.type = LightType.Point;
+            pointLight.color = new Color(1.00f, 0.18f, 0.45f);
+            pointLight.range = radius * 1.9f;
+            pointLight.intensity = 5.5f;
+            pointLight.shadows = LightShadows.None;
+
+            var zone = root.AddComponent<RadiationZone>();
+            var so = new SerializedObject(zone);
+            so.FindProperty("radius").floatValue = radius;
+            so.FindProperty("radiationPerSecond").floatValue = 7.5f;
+            so.FindProperty("hazardLight").objectReferenceValue = pointLight;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static GameObject BuildPlayer(Vector3 position, Material matSprite, M1ContentCatalog catalog)
         {
             var player = new GameObject("Player");
             player.transform.position = position;
@@ -350,13 +617,67 @@ namespace SurvivalTerminal.Editor
             visual.AddComponent<HD2DSpriteShadowSetup>();
             var flash = visual.AddComponent<SpriteHitFlash>();
 
+            var inventory = player.AddComponent<InventorySystem>();
+            var invSO = new SerializedObject(inventory);
+            SerializedProperty startProp = invSO.FindProperty("startingItems");
+            startProp.arraySize = 4;
+            SetStartingItem(startProp.GetArrayElementAtIndex(0), catalog.RawMeat, 3);
+            SetStartingItem(startProp.GetArrayElementAtIndex(1), catalog.Berry, 2);
+            SetStartingItem(startProp.GetArrayElementAtIndex(2), catalog.Wood, 2);
+            SetStartingItem(startProp.GetArrayElementAtIndex(3), catalog.Stone, 2);
+            invSO.ApplyModifiedPropertiesWithoutUndo();
+
+            var crafting = player.AddComponent<CraftingSystem>();
+            var craftSO = new SerializedObject(crafting);
+            craftSO.FindProperty("inventory").objectReferenceValue = inventory;
+            SerializedProperty recipesProp = craftSO.FindProperty("recipes");
+            recipesProp.arraySize = catalog.AllRecipes.Count;
+            for (int i = 0; i < catalog.AllRecipes.Count; i++)
+            {
+                recipesProp.GetArrayElementAtIndex(i).objectReferenceValue = catalog.AllRecipes[i];
+            }
+            craftSO.ApplyModifiedPropertiesWithoutUndo();
+
             var movement = player.AddComponent<PlayerMovementController>();
+            var vitals = player.AddComponent<PlayerVitals>();
+
+            var vitalsSO = new SerializedObject(vitals);
+            vitalsSO.FindProperty("inventory").objectReferenceValue = inventory;
+            vitalsSO.FindProperty("movement").objectReferenceValue = movement;
+            vitalsSO.FindProperty("hitFlash").objectReferenceValue = flash;
+            vitalsSO.ApplyModifiedPropertiesWithoutUndo();
+
             var moveSO = new SerializedObject(movement);
             moveSO.FindProperty("hitFlash").objectReferenceValue = flash;
+            moveSO.FindProperty("vitals").objectReferenceValue = vitals;
             moveSO.ApplyModifiedPropertiesWithoutUndo();
+
+            var placer = player.AddComponent<StationPlacer>();
+            var placerSO = new SerializedObject(placer);
+            placerSO.FindProperty("hd2dSpriteMaterial").objectReferenceValue = matSprite;
+            placerSO.FindProperty("campfireSprite").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/Campfire_Idle.png");
+            placerSO.FindProperty("workbenchSprite").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/ScrapWorkbench_Idle.png");
+            placerSO.ApplyModifiedPropertiesWithoutUndo();
+
+            var interactor = player.AddComponent<PlayerInteractor>();
+            var interSO = new SerializedObject(interactor);
+            interSO.FindProperty("inventory").objectReferenceValue = inventory;
+            interSO.FindProperty("vitals").objectReferenceValue = vitals;
+            interSO.FindProperty("movement").objectReferenceValue = movement;
+            interSO.FindProperty("stationPlacer").objectReferenceValue = placer;
+            interSO.FindProperty("playerFlash").objectReferenceValue = flash;
+            interSO.ApplyModifiedPropertiesWithoutUndo();
 
             player.AddComponent<PlayerSpriteAnimator>();
             return player;
+        }
+
+        private static void SetStartingItem(SerializedProperty element, ItemDataSO item, int amount)
+        {
+            element.FindPropertyRelative("item").objectReferenceValue = item;
+            element.FindPropertyRelative("amount").intValue = amount;
         }
 
         private static GameObject BuildCompanionRaptor(Vector3 position, Material matSprite)

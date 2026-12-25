@@ -21,7 +21,7 @@ flowchart LR
 ## 2. Chi tiết các Milestone
 
 ### M0 (Tuần 1–2): Unity URP HD-2D Visual Slice
-> **Trạng thái code:** Đã tạo đầy đủ assets & scripts trong `Assets/_Project/` — chờ mở & nghiệm thu trên Unity Editor (xem [UNITY_HD2D_SETUP_GUIDE.md](UNITY_HD2D_SETUP_GUIDE.md)).
+> **Trạng thái code:** Hoàn thành — đã build **Unity 6 WebGL** thành công (`0 errors`, `0 warnings`, `13.96 MB`) và deploy lên GitHub Pages (`https://walevmn001.github.io/Survival-Terminal/`).
 - **Mục tiêu chính:** Chốt thành công "chất hình" HD-2D kiểu *Ash of Light* trên Unity URP trước khi viết bất kỳ logic sinh tồn nào.
 - **Deliverables cụ thể:**
   - Shader code `HD2D_LitSprite.shader` (`UniversalForward`, `ShadowCaster`, `DepthOnly`, `DepthNormals`) hỗ trợ Normal Map, Emission Bloom, Alpha Clip, Hit-Flash và đổ bóng 2 mặt.
@@ -30,24 +30,25 @@ flowchart LR
   - Sprite mẫu (`Survivor`, `Volt-Raptor`, `Campfire`, `ScrapGrass` kèm `_NormalMap` & `_EmissionMap`) + texture 3D seamless (`ScrapGround`, `RuinMetal`, `Obelisk`).
   - Tool Editor 1-click (`HD2DAssetImportPostprocessor.cs`, `M0SandboxSceneBuilder.cs`) tự tạo `Dev_HD2D_Sandbox.unity` và `Volume_HD2D_Global.asset`.
 - **Definition of Done (Tiêu chí nghiệm thu trong Unity Editor):**
-  - [ ] Nhân vật pixel art đổ bóng thật lên sàn 3D và bắt đúng hướng sáng từ lửa trại (ấm) lẫn tháp Terminal (lạnh).
-  - [ ] Bloom chỉ làm sáng phần mắt/lõi phát quang (`_EmissionMap`), không làm nhòe pixel thường.
-  - [ ] Khóa ổn định `60 FPS` ở `1080p` trong Editor Game View.
+  - [x] Build Unity 6 WebGL (`0 errors`, `0 warnings`) và deploy tự động lên GitHub Pages.
+  - [ ] Nghiệm thu trên thiết bị thật: bóng đổ sprite lên sàn 3D, ánh sáng nóng/lạnh, Bloom emission và độ mượt FPS.
 
 ---
 
 ### M1 (Tuần 3–4): Core Survival, Gathering & Crafting
+> **Trạng thái code:** Đã triển khai đầy đủ assets, ScriptableObjects, scripts và HUD di động — đang trigger build Unity 6 WebGL để playtest trên điện thoại.
 - **Mục tiêu chính:** Tạo được vòng lặp thu thập tài nguyên -> quản lý sinh tồn -> chế tạo cơ bản.
 - **Deliverables cụ thể:**
-  - Hệ thống `PlayerVitals` (HP, Stamina, Hunger, Hydration, Radiation, Weight).
-  - `ResourceNode` (`IHarvestable`): cây mục, đá, bãi phế liệu (có hiệu ứng rung/flash khi đập, rơi item nhặt tự động hoặc bấm `F`).
-  - `InventorySystem` + `HotbarUI` + `CraftingSystem` dựa trên `ItemDataSO` & `RecipeSO`.
-  - 2 trạm chế tạo đầu tiên: `Campfire` (nấu thịt + giữ sáng) và `Scrap Workbench` (chế công cụ Scrap).
-  - UI thông báo nhặt đồ, thanh vitals Sci-Fi tối giản.
+  - Hệ thống `PlayerVitals` (HP có trần giảm bởi Radiation > 50%, Stamina, Hunger, Hydration, Radiation, Weight encumbrance, respawn).
+  - `ResourceNode` (`IHarvestable`, `IInteractable`): cây mục, tảng đá, bãi phế liệu, bụi dâu rừng, hộp tiếp tế (rung + flash khi đập, thưởng công cụ `x1.8`, rơi `WorldItemPickup` tự hút sau `0.45s` và respawn theo thời gian).
+  - `InventorySystem` (20 ô, ô 1–6 là Hotbar, chống nhân đôi/mất đồ nguyên tử) + `CraftingSystem` dựa trên `ItemDataSO` (14 vật phẩm) & `RecipeSO` (8 công thức).
+  - 2 trạm chế tạo đầu tiên: `Campfire` (nấu thịt, lọc nước, giữ sáng, giảm bức xạ) và `Scrap Workbench` (chế Rìu/Cuốc/Giáo Scrap), có thể tự đặt thêm ra thế giới bằng `StationPlacer`.
+  - Vùng nguy hiểm `RadiationZone` cạnh Terminal Obelisk (chứa xác cơ giới rơi Scrap hiếm + Rad-Gel).
+  - Mobile HUD Sci-Fi (`MobileTouchHUD` + `InventoryCraftingPanelUI`): thanh vitals, 6 ô Hotbar, nút `ACT` động, Toast feed, modal túi đồ 20 ô đổi chỗ chạm-chọn và tab chế tạo theo trạm.
 - **Definition of Done (Tiêu chí nghiệm thu):**
-  - [ ] Người chơi có thể đi farm Gỗ/Đá/Phế liệu, đặt lửa trại, nấu thịt hồi đói và chế tạo cuốc/giáo Scrap.
-  - [ ] Bảng chỉ số đói/khát tụt theo thời gian, về 0 sẽ trừ máu đúng như thiết kế.
-  - [ ] Không có null error hoặc bug nhân đôi/mất vật phẩm khi kéo thả inventory.
+  - [ ] Người chơi có thể đi farm Gỗ/Đá/Phế liệu/Dâu, đặt lửa trại, nấu thịt hồi đói và chế tạo Rìu/Cuốc/Giáo Scrap trên bản build WebGL.
+  - [ ] Đói/khát tụt theo thời gian, về 0 trừ máu và hồi sinh sạch khi HP về 0.
+  - [ ] Không có null error hoặc bug nhân đôi/mất vật phẩm khi đổi ô / gộp stack / chế tạo.
 
 ---
 

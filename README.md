@@ -24,6 +24,7 @@
 
 ## Trạng thái Hiện tại
 
-- **Giai đoạn:** `Milestone M0 — Ready for Unity Cloud Build (WebGL & Android)` — đã hoàn thiện cấu trúc Unity 6 URP (`Packages/manifest.json`, `ProjectSettings/ProjectVersion.txt`), HUD cảm ứng đa điểm (`MobileTouchHUD` + `VirtualJoystickUI`), template WebGL di động và 2 workflow GitHub Actions.
-- **Chạy thử không cần PC:** Xem [CLOUD_BUILD_MOBILE_GUIDE.md](docs/CLOUD_BUILD_MOBILE_GUIDE.md) để thêm `UNITY_USERNAME` / `UNITY_PASSWORD` vào GitHub Secrets và bấm **Run workflow**. *(Bản preview nhanh WebGL độc lập không cần Unity vẫn nằm tại `web-demo/index.html`.)*
-- **Bước tiếp theo:** Test bản Unity M0 thật trên điện thoại → triển khai **Milestone M1 (Core Survival, Gathering & Crafting)**.
+- **Chơi thử trực tiếp trên điện thoại / trình duyệt:** https://walevmn001.github.io/Survival-Terminal/
+- **Giai đoạn:** `Milestone M1 — Core Survival, Gathering & Crafting` (đã hoàn tất code & pixel art cho `PlayerVitals`, `ResourceNode`, `WorldItemPickup`, `InventorySystem` 20 ô + Hotbar 6 ô, `CraftingSystem` 14 item / 8 công thức, `Campfire` / `Scrap Workbench`, `RadiationZone`, và `InventoryCraftingPanelUI`).
+- **Tự động build không cần PC:** Đã cấu hình GitHub Actions cho cả **WebGL** (`GitHub Pages`) và **Android `.apk`** (`GitHub Releases`) — xem [CLOUD_BUILD_MOBILE_GUIDE.md](docs/CLOUD_BUILD_MOBILE_GUIDE.md). *(Bản preview WebGL độc lập cũ vẫn lưu tại `web-demo/index.html`.)*
+- **Bước tiếp theo:** Nghiệm thu bản build **M1** trên điện thoại → triển khai **Milestone M2 (Action Combat & Base Building)**.
