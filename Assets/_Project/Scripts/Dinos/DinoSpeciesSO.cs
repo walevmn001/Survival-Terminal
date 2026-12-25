@@ -40,6 +40,14 @@ namespace SurvivalTerminal.Dinos
         [SerializeField] private float spriteScale = 1.2f;
         [SerializeField] private Color accentColor = new Color(0.13f, 0.90f, 1.00f, 1f);
 
+        [Header("Animation Frames")]
+        [SerializeField] private Sprite[] idleFrames;
+        [SerializeField] private Sprite[] moveFrames;
+        [SerializeField] private Sprite[] attackFrames;
+        [SerializeField] private Sprite[] eatFrames;
+        [SerializeField] private Sprite[] unconsciousFrames;
+        [SerializeField] private Sprite[] deadFrames;
+
         [Header("Stats")]
         [SerializeField, Min(10f)] private float baseMaxHP = 160f;
         [SerializeField, Min(10f)] private float baseTorpor = 100f;
@@ -65,9 +73,16 @@ namespace SurvivalTerminal.Dinos
         public string DisplayName => displayName;
         public DinoSpeciesKind Kind => speciesKind;
         public DinoTemperament Temperament => temperament;
-        public Sprite Sprite => sprite;
+        public Sprite Sprite => sprite != null ? sprite : (idleFrames != null && idleFrames.Length > 0 ? idleFrames[0] : null);
         public float SpriteScale => spriteScale;
         public Color AccentColor => accentColor;
+
+        public Sprite[] IdleFrames => idleFrames;
+        public Sprite[] MoveFrames => moveFrames;
+        public Sprite[] AttackFrames => attackFrames;
+        public Sprite[] EatFrames => eatFrames;
+        public Sprite[] UnconsciousFrames => unconsciousFrames;
+        public Sprite[] DeadFrames => deadFrames;
 
         public float BaseMaxHP => baseMaxHP;
         public float BaseTorpor => baseTorpor;
@@ -134,6 +149,26 @@ namespace SurvivalTerminal.Dinos
             chainSkillName = skillName;
             chainSkillCooldown = skillCooldown;
             chainSkillDamage = skillDmg;
+        }
+
+        public void SetAnimationFrames(
+            Sprite[] idle,
+            Sprite[] move,
+            Sprite[] attack,
+            Sprite[] eat,
+            Sprite[] unconscious,
+            Sprite[] dead)
+        {
+            idleFrames = idle;
+            moveFrames = move;
+            attackFrames = attack;
+            eatFrames = eat;
+            unconsciousFrames = unconscious;
+            deadFrames = dead;
+            if (idle != null && idle.Length > 0 && idle[0] != null)
+            {
+                sprite = idle[0];
+            }
         }
 #endif
     }

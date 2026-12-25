@@ -69,7 +69,7 @@ namespace SurvivalTerminal.Editor
             SetBoolIfExists(urpSO, "m_MainLightShadowsSupported", true);
             SetIntIfExists(urpSO, "m_MainLightShadowmapResolution", isMobileTarget ? 1024 : 2048);
             SetIntIfExists(urpSO, "m_AdditionalLightsRenderingMode", 1); // PerPixel
-            SetBoolIfExists(urpSO, "m_AdditionalLightShadowsSupported", true);
+            SetBoolIfExists(urpSO, "m_AdditionalLightShadowsSupported", !isMobileTarget);
             SetIntIfExists(urpSO, "m_AdditionalLightsShadowmapResolution", 1024);
             SetBoolIfExists(urpSO, "m_SoftShadowsSupported", true);
             urpSO.ApplyModifiedPropertiesWithoutUndo();
@@ -108,7 +108,7 @@ namespace SurvivalTerminal.Editor
 
             PlayerSettings.companyName = "SurvivalTerminal";
             PlayerSettings.productName = "Survival Terminal";
-            PlayerSettings.bundleVersion = "0.3.0-m3";
+            PlayerSettings.bundleVersion = "0.4.0-anim";
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
 
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
@@ -141,7 +141,7 @@ namespace SurvivalTerminal.Editor
 
             PlayerSettings.companyName = "SurvivalTerminal";
             PlayerSettings.productName = "Survival Terminal";
-            PlayerSettings.bundleVersion = "0.3.0-m3";
+            PlayerSettings.bundleVersion = "0.4.0-anim";
 
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.survivalterminal.game");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);

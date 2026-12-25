@@ -152,7 +152,8 @@ Shader "SurvivalTerminal/HD2D_LitSprite"
                 inputData.viewDirectionWS = viewDirWS;
                 inputData.shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
                 inputData.fogCoord = InitializeInputDataFog(float4(IN.positionWS, 1.0), IN.fogCoord);
-                inputData.bakedGI = SampleSH(normalWS);
+                half3 spriteGI = max(SampleSH(normalWS), half3(0.28h, 0.30h, 0.38h));
+                inputData.bakedGI = spriteGI;
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(IN.positionCS);
                 inputData.shadowMask = half4(1.0h, 1.0h, 1.0h, 1.0h);
 
@@ -168,7 +169,8 @@ Shader "SurvivalTerminal/HD2D_LitSprite"
                 half4 color = UniversalFragmentPBR(inputData, surfaceData);
                 Light mainLight = GetMainLight(inputData.shadowCoord, inputData.positionWS, inputData.shadowMask);
                 half backNdotL = saturate(dot(-normalWS, mainLight.direction));
-                color.rgb += albedo * mainLight.color * (backNdotL * mainLight.shadowAttenuation * mainLight.distanceAttenuation * 0.42h);
+                half wrapNdotL = saturate(dot(normalWS, mainLight.direction) * 0.5h + 0.5h);
+                color.rgb += albedo * mainLight.color * (backNdotL * mainLight.shadowAttenuation * mainLight.distanceAttenuation * 0.42h + wrapNdotL * 0.14h);
                 color.rgb = MixFog(color.rgb, inputData.fogCoord);
                 color.a = 1.0h;
                 return color;

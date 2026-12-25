@@ -75,6 +75,11 @@ namespace SurvivalTerminal.Dinos
         private float _wanderTimer;
         private float _bounceTimer;
         private float _deadTimer;
+        private float _eatAnimTimer;
+        private float _grazeCooldown;
+        private Vector3 _lastWorldPos;
+        private float _smoothedMoveSpeed;
+        private readonly SpriteFrameAnimator _frameAnimator = new SpriteFrameAnimator();
 
         private Vector3 _homePos;
         private Vector3 _wanderTarget;
@@ -82,7 +87,6 @@ namespace SurvivalTerminal.Dinos
         private Transform _ownerPlayer;
         private PlayerMovementController _riderMovement;
         private HD2DCameraRig _cameraRig;
-        private Quaternion _baseVisualRot = Quaternion.identity;
         private Vector3 _baseVisualPos = Vector3.zero;
 
         public DinoSpeciesSO Species => species;
@@ -110,7 +114,10 @@ namespace SurvivalTerminal.Dinos
         public bool IsMounted => _state == DinoAIState.Mounted && _ownerPlayer != null;
         public Transform Rider => IsMounted ? _ownerPlayer : null;
         public Transform MountSeat => mountSeat != null ? mountSeat : transform;
-        public Vector3 BarAnchorPos => transform.position + Vector3.up * (species != null ? species.SpriteScale * 1.95f : 2.3f);
+        public Vector3 BarAnchorPos =>
+            spriteRenderer != null && spriteRenderer.sprite != null
+                ? new Vector3(transform.position.x, spriteRenderer.bounds.max.y + 0.32f, transform.position.z)
+                : transform.position + Vector3.up * (species != null ? species.SpriteScale * 1.65f : 2.0f);
 
         public event Action<DinoController> OnTamedCompleted;
         public event Action<string> OnDinoToast;
@@ -124,8 +131,12 @@ namespace SurvivalTerminal.Dinos
             if (hitFlash == null) hitFlash = GetComponentInChildren<SpriteHitFlash>();
             if (visualRoot != null)
             {
-                _baseVisualRot = visualRoot.localRotation;
-                _baseVisualPos = visualRoot.localPosition;
+                _baseVisualPos = Vector3.zero;
+                visualRoot.localPosition = _baseVisualPos;
+            }
+            if (spriteRenderer != null)
+            {
+                _frameAnimator.SetTarget(spriteRenderer);
             }
             if (mountSeat == null)
             {
@@ -135,6 +146,8 @@ namespace SurvivalTerminal.Dinos
                 mountSeat = seat.transform;
             }
             _homePos = transform.position;
+            _lastWorldPos = transform.position;
+            _grazeCooldown = UnityEngine.Random.Range(6f, 13f);
         }
 
         private void Start()
@@ -143,6 +156,15 @@ namespace SurvivalTerminal.Dinos
             {
                 InitializeStats(species, nickname, level, startsTamed);
             }
+            if (spriteRenderer != null)
+            {
+                _frameAnimator.SetTarget(spriteRenderer);
+                if (species != null && species.IdleFrames != null && species.IdleFrames.Length > 0)
+                {
+                    _frameAnimator.PlayLoop(species.IdleFrames, 6f, "idle");
+                }
+            }
+            _lastWorldPos = transform.position;
             CacheSceneRefs();
         }
 
@@ -224,14 +246,18 @@ namespace SurvivalTerminal.Dinos
             if (_attackCooldown > 0f) _attackCooldown -= dt;
             if (_skillCooldown > 0f) _skillCooldown -= dt;
             if (_armorBreakTimer > 0f) _armorBreakTimer -= dt;
+            if (_eatAnimTimer > 0f) _eatAnimTimer -= dt;
+            if (_grazeCooldown > 0f) _grazeCooldown -= dt;
 
             if (_state == DinoAIState.Dead)
             {
                 _deadTimer -= dt;
-                if (visualRoot != null)
+                if (visualRoot != null) visualRoot.localPosition = _baseVisualPos;
+                if (species != null && species.DeadFrames != null && species.DeadFrames.Length > 0)
                 {
-                    visualRoot.localRotation = Quaternion.Slerp(visualRoot.localRotation, _baseVisualRot * Quaternion.Euler(0f, 0f, -85f), dt * 6f);
+                    _frameAnimator.PlayAction(species.DeadFrames, 3.5f, 4f, "dead", priority: 20, holdLastFrame: true);
                 }
+                _frameAnimator.Tick(dt);
                 if (_deadTimer <= 0f) Destroy(gameObject);
                 return;
             }
@@ -256,6 +282,11 @@ namespace SurvivalTerminal.Dinos
                 case DinoAIState.TamedStay:
                     StopMoving();
                     ScanForTamedTarget();
+                    if (_eatAnimTimer <= 0f && _grazeCooldown <= 0f)
+                    {
+                        TriggerEatAnimation(2.1f);
+                        _grazeCooldown = UnityEngine.Random.Range(8f, 15f);
+                    }
                     break;
                 case DinoAIState.TamedCombat:
                     UpdateTamedCombat(dt);
@@ -281,7 +312,20 @@ namespace SurvivalTerminal.Dinos
             }
 
             float spd = species != null ? species.MoveSpeed * 0.55f : 2.5f;
-            MoveToward(_wanderTarget, spd, dt);
+            if (_smoothedMoveSpeed < 0.15f && _eatAnimTimer <= 0f && _grazeCooldown <= 0f)
+            {
+                TriggerEatAnimation(2.1f);
+                _grazeCooldown = UnityEngine.Random.Range(7f, 14f);
+            }
+
+            if (_eatAnimTimer > 0f)
+            {
+                StopMoving();
+            }
+            else
+            {
+                MoveToward(_wanderTarget, spd, dt);
+            }
 
             // Aggressive wild dinos spot player within 7.5m
             if (species != null && species.Temperament == DinoTemperament.Aggressive && _ownerPlayer != null)
@@ -289,6 +333,7 @@ namespace SurvivalTerminal.Dinos
                 float dSq = (_ownerPlayer.position - transform.position).sqrMagnitude;
                 if (dSq <= 7.5f * 7.5f)
                 {
+                    _eatAnimTimer = 0f;
                     _combatTarget = _ownerPlayer;
                     _state = DinoAIState.WildAggro;
                 }
@@ -330,6 +375,7 @@ namespace SurvivalTerminal.Dinos
             else if (_attackCooldown <= 0f)
             {
                 _attackCooldown = 1.45f;
+                TriggerAttackAnimation(0.42f);
                 var dmg = _combatTarget.GetComponentInParent<IDamageable>();
                 if (dmg != null && dmg.IsAlive)
                 {
@@ -421,6 +467,7 @@ namespace SurvivalTerminal.Dinos
             else if (_attackCooldown <= 0f)
             {
                 _attackCooldown = 1.15f;
+                TriggerAttackAnimation(0.42f);
                 float rawDmg = GetScaledDamage();
                 dmg.TakeDamage(new DamageInfo(rawDmg, DamageType.Physical, gameObject, _combatTarget.position));
                 FloatingNumberPool.Spawn(_combatTarget.position + Vector3.up, $"-{Mathf.RoundToInt(rawDmg)}", new Color(0.24f, 0.94f, 1.0f));
@@ -635,6 +682,7 @@ namespace SurvivalTerminal.Dinos
                 _tamingProgress = Mathf.Min(100f, _tamingProgress + 48f);
                 _torpor = Mathf.Min(_maxTorpor, _torpor + 35f);
                 _tamingFedTimer = Mathf.Max(_tamingFedTimer, 8f);
+                TriggerEatAnimation(1.25f);
                 FloatingNumberPool.Spawn(BarAnchorPos, "+48% TAME", new Color(0.24f, 0.94f, 1.0f), emphasize: true);
                 if (_tamingProgress >= 100f) CompleteTaming();
                 return;
@@ -647,6 +695,7 @@ namespace SurvivalTerminal.Dinos
                 _tamingProgress = Mathf.Min(100f, _tamingProgress + 28f);
                 _torpor = Mathf.Min(_maxTorpor, _torpor + 28f);
                 _tamingFedTimer = Mathf.Max(_tamingFedTimer, 10f);
+                TriggerEatAnimation(1.25f);
                 FloatingNumberPool.Spawn(BarAnchorPos, "+28% TAME", new Color(0.24f, 0.94f, 0.62f), emphasize: true);
                 if (_tamingProgress >= 100f) CompleteTaming();
                 return;
@@ -656,6 +705,7 @@ namespace SurvivalTerminal.Dinos
             _tamingFedTimer = Mathf.Max(_tamingFedTimer, 6f);
             _tamingProgress = Mathf.Min(100f, _tamingProgress + 12f);
             _torpor = Mathf.Min(_maxTorpor, _torpor + 12f);
+            TriggerEatAnimation(1.0f);
             OnDinoToast?.Invoke($"Cần {(fav != null ? fav.DisplayName : "thức ăn")} hoặc Override Cell để thuần hóa nhanh!");
             if (_tamingProgress >= 100f) CompleteTaming();
         }
@@ -719,10 +769,29 @@ namespace SurvivalTerminal.Dinos
             _hp = _maxHP;
             _torpor = 0f;
             _state = DinoAIState.TamedFollow;
+            TriggerEatAnimation(1.1f);
 
             FloatingNumberPool.Spawn(BarAnchorPos, "TAMED!", new Color(0.24f, 1.0f, 0.62f), emphasize: true);
             OnDinoToast?.Invoke($"Đã thuần hóa {DisplayName} (Lv {level})!");
             OnTamedCompleted?.Invoke(this);
+        }
+
+        public void TriggerAttackAnimation(float duration = 0.42f)
+        {
+            _eatAnimTimer = 0f;
+            if (species != null && species.AttackFrames != null && species.AttackFrames.Length > 0)
+            {
+                _frameAnimator.PlayAction(species.AttackFrames, 11f, duration, "attack", priority: 5);
+            }
+        }
+
+        public void TriggerEatAnimation(float duration = 1.15f)
+        {
+            _eatAnimTimer = Mathf.Max(_eatAnimTimer, duration);
+            if (species != null && species.EatFrames != null && species.EatFrames.Length > 0)
+            {
+                _frameAnimator.PlayAction(species.EatFrames, 6.5f, duration, "eat", priority: 2);
+            }
         }
 
         private void MoveToward(Vector3 destination, float speed, float dt)
@@ -762,6 +831,7 @@ namespace SurvivalTerminal.Dinos
             {
                 transform.position = pos;
             }
+            _lastWorldPos = transform.position;
         }
 
         private void StopMoving()
@@ -776,21 +846,62 @@ namespace SurvivalTerminal.Dinos
         {
             if (visualRoot == null) return;
 
+            // Keep visual grounded at exact local origin (HD2DBillboard controls rotation cleanly).
+            visualRoot.localPosition = _baseVisualPos;
+
+            Vector3 posDelta = transform.position - _lastWorldPos;
+            posDelta.y = 0f;
+            _lastWorldPos = transform.position;
+            float instSpeed = dt > 0.0001f ? posDelta.magnitude / dt : 0f;
+            _smoothedMoveSpeed = Mathf.Lerp(_smoothedMoveSpeed, instSpeed, Mathf.Clamp01(dt * 12f));
+
+            if (spriteRenderer != null && _state != DinoAIState.UnconsciousTaming && _state != DinoAIState.Mounted)
+            {
+                Vector3 vel = (_agent != null && _agent.isOnNavMesh && _agent.velocity.sqrMagnitude > 0.04f)
+                    ? _agent.velocity
+                    : (posDelta / Mathf.Max(0.001f, dt));
+                vel.y = 0f;
+                if (vel.sqrMagnitude > 0.09f)
+                {
+                    Camera cam = Camera.main;
+                    Vector3 camRight = cam != null ? cam.transform.right : Vector3.right;
+                    camRight.y = 0f;
+                    float dot = Vector3.Dot(vel.normalized, camRight.normalized);
+                    if (Mathf.Abs(dot) > 0.08f)
+                    {
+                        spriteRenderer.flipX = dot < 0f;
+                    }
+                }
+            }
+
+            if (species == null) return;
+
             if (_state == DinoAIState.UnconsciousTaming)
             {
-                visualRoot.localRotation = Quaternion.Slerp(visualRoot.localRotation, _baseVisualRot * Quaternion.Euler(0f, 0f, -72f), dt * 6f);
+                if (_eatAnimTimer > 0f && species.EatFrames != null && species.EatFrames.Length > 0)
+                {
+                    _frameAnimator.PlayLoop(species.EatFrames, 6.5f, "eat_ko");
+                }
+                else if (species.UnconsciousFrames != null && species.UnconsciousFrames.Length > 0)
+                {
+                    _frameAnimator.ClearAction();
+                    _frameAnimator.PlayLoop(species.UnconsciousFrames, 3.5f, "unconscious");
+                }
+                _frameAnimator.Tick(dt);
                 return;
             }
 
-            visualRoot.localRotation = Quaternion.Slerp(visualRoot.localRotation, _baseVisualRot, dt * 8f);
-            float hop = Mathf.Abs(Mathf.Sin(_bounceTimer)) * 0.08f;
-            if (_agent != null && _agent.isOnNavMesh && _agent.velocity.sqrMagnitude < 0.05f) hop = 0f;
-            visualRoot.localPosition = Vector3.Lerp(visualRoot.localPosition, _baseVisualPos + Vector3.up * hop, dt * 12f);
-
-            if (spriteRenderer != null && _agent != null && _agent.isOnNavMesh && Mathf.Abs(_agent.velocity.x) > 0.2f)
+            if (_smoothedMoveSpeed > 0.18f && species.MoveFrames != null && species.MoveFrames.Length > 0)
             {
-                spriteRenderer.flipX = _agent.velocity.x < 0f;
+                float moveFps = Mathf.Lerp(8.5f, 12f, Mathf.Clamp01((_smoothedMoveSpeed - 1.5f) / 6.5f));
+                _frameAnimator.PlayLoop(species.MoveFrames, moveFps, "move");
             }
+            else if (species.IdleFrames != null && species.IdleFrames.Length > 0)
+            {
+                _frameAnimator.PlayLoop(species.IdleFrames, 6f, "idle");
+            }
+
+            _frameAnimator.Tick(dt);
         }
 
         private static ItemDataSO FindItemInInventory(InventorySystem inv, string id)

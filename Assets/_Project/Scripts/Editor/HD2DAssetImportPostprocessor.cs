@@ -12,7 +12,7 @@ namespace SurvivalTerminal.Editor
         private const string SpritesRoot = "Assets/_Project/Art/Sprites/";
         private const string Textures3DRoot = "Assets/_Project/Art/Textures3D/";
 
-        public override uint GetVersion() => 2;
+        public override uint GetVersion() => 3;
 
         private void OnPreprocessTexture()
         {
@@ -99,6 +99,13 @@ namespace SurvivalTerminal.Editor
             {
                 importer.textureType = TextureImporterType.NormalMap;
                 importer.sRGBTexture = false;
+            }
+            else if (path.EndsWith("Tex_RadRing.png"))
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.sRGBTexture = true;
+                importer.alphaIsTransparency = true;
+                importer.wrapMode = TextureWrapMode.Clamp;
             }
             else
             {

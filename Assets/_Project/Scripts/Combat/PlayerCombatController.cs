@@ -49,6 +49,7 @@ namespace SurvivalTerminal.Combat
                 ? Mathf.Clamp01(_cooldownTimer / _activeWeapon.AttackCooldown)
                 : 0f;
 
+        public event Action<Vector3, WeaponDataSO> OnAttackStarted;
         public event Action<Transform, float> OnCombatHitDealt;
         public event Action<string> OnCombatMessage;
 
@@ -90,6 +91,7 @@ namespace SurvivalTerminal.Combat
 
         public void TriggerAttack()
         {
+            if (vitals != null && vitals.IsFainted) return;
             if (_cooldownTimer > 0f) return;
 
             WeaponDataSO weapon = ResolveActiveWeapon();
@@ -104,6 +106,7 @@ namespace SurvivalTerminal.Combat
 
             _cooldownTimer = weapon.AttackCooldown;
             Vector3 attackDir = ComputeSmartAimDirection();
+            OnAttackStarted?.Invoke(attackDir, weapon);
 
             if (weapon.Kind == WeaponKind.TranqCrossbow)
             {

@@ -111,6 +111,7 @@ namespace SurvivalTerminal.Dinos
 
             float baseDmg = dino.Species.ChainSkillDamage * dmgMult;
             dino.ConsumeSkillCooldown();
+            dino.TriggerAttackAnimation(0.50f);
 
             switch (dino.Species.ChainSkillKind)
             {

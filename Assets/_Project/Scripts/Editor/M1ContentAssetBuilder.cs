@@ -235,31 +235,34 @@ namespace SurvivalTerminal.Editor
                     new[] { new RecipeIngredient(c.Scrap, 3), new RecipeIngredient(c.Wood, 2) }, new Color(0.18f, 0.96f, 1.00f), "Đặt điểm hồi sinh & hồi 30 HP.")
             };
 
-            // 3 DinoSpeciesSOs
+            // 3 DinoSpeciesSOs with full multi-frame animation clips
             c.DinoSpecies = new[]
             {
                 CreateOrUpdateDino("volt_raptor", "Volt-Raptor", DinoSpeciesKind.VoltRaptor, DinoTemperament.Aggressive,
                     AssetDatabase.LoadAssetAtPath<Sprite>($"{DinosRoot}/VoltRaptor_Idle.png"), 1.15f,
                     new Color(0.18f, 0.94f, 1.00f), 150f, 90f, 22f, 5.4f, 8.6f, 120f,
                     c.RawMeat, 12f, true, ResourceNodeKind.BerryBush, 2.2f,
-                    DinoChainSkillKind.ChainDash, "Chain Dash", 6f, 54f),
+                    DinoChainSkillKind.ChainDash, "Chain Dash", 6f, 54f,
+                    $"{DinosRoot}/VoltRaptor", "VoltRaptor"),
 
                 CreateOrUpdateDino("iron_trike", "Iron-Trike", DinoSpeciesKind.IronTrike, DinoTemperament.Defensive,
                     AssetDatabase.LoadAssetAtPath<Sprite>($"{DinosRoot}/IronTrike_Idle.png"), 1.48f,
                     new Color(0.24f, 0.92f, 0.68f), 260f, 120f, 26f, 4.2f, 6.8f, 260f,
                     c.Berry, 14f, true, ResourceNodeKind.Timber, 3.0f,
-                    DinoChainSkillKind.BastionRam, "Bastion Ram", 7f, 60f),
+                    DinoChainSkillKind.BastionRam, "Bastion Ram", 7f, 60f,
+                    $"{DinosRoot}/IronTrike", "IronTrike"),
 
                 CreateOrUpdateDino("forge_ankylo", "Forge-Ankylo", DinoSpeciesKind.ForgeAnkylo, DinoTemperament.Defensive,
                     AssetDatabase.LoadAssetAtPath<Sprite>($"{DinosRoot}/ForgeAnkylo_Idle.png"), 1.42f,
                     new Color(1.00f, 0.50f, 0.18f), 290f, 130f, 30f, 3.8f, 6.0f, 320f,
                     c.Berry, 16f, true, ResourceNodeKind.Scrap, 3.5f,
-                    DinoChainSkillKind.QuakeSlam, "Quake Slam", 8f, 68f)
+                    DinoChainSkillKind.QuakeSlam, "Quake Slam", 8f, 68f,
+                    $"{DinosRoot}/ForgeAnkylo", "ForgeAnkylo")
             };
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log($"[Content] Built 21 items, {c.AllRecipes.Count} recipes, {c.Weapons.Length} weapons, {c.Buildables.Length} buildables, {c.DinoSpecies.Length} dino species.");
+            Debug.Log($"[Content] Built 21 items, {c.AllRecipes.Count} recipes, {c.Weapons.Length} weapons, {c.Buildables.Length} buildables, {c.DinoSpecies.Length} dino species (with full animation frames).");
             return c;
         }
 
@@ -346,7 +349,8 @@ namespace SurvivalTerminal.Editor
             Sprite spr, float scale, Color color, float hp, float torpor, float dmg,
             float speed, float sprint, float weight, ItemDataSO favFood, float tameDuration,
             bool mountable, ResourceNodeKind harvestKind, float harvestMult,
-            DinoChainSkillKind skillKind, string skillName, float skillCd, float skillDmg)
+            DinoChainSkillKind skillKind, string skillName, float skillCd, float skillDmg,
+            string animFolder, string animPrefix)
         {
             string path = $"{DinoSOsRoot}/Dino_{id}.asset";
             var asset = AssetDatabase.LoadAssetAtPath<DinoSpeciesSO>(path);
@@ -363,8 +367,35 @@ namespace SurvivalTerminal.Editor
             }
             asset.Initialize(id, label, kind, temp, spr, scale, color, hp, torpor, dmg, speed, sprint, weight,
                 favFood, tameDuration, mountable, harvestKind, harvestMult, skillKind, skillName, skillCd, skillDmg);
+
+            Sprite[] idle = LoadFrameSequence(animFolder, $"{animPrefix}_Idle", 4);
+            Sprite[] move = LoadFrameSequence(animFolder, $"{animPrefix}_Move", 6);
+            Sprite[] attack = LoadFrameSequence(animFolder, $"{animPrefix}_Attack", 4);
+            Sprite[] eat = LoadFrameSequence(animFolder, $"{animPrefix}_Eat", 4);
+            Sprite[] unconscious = LoadFrameSequence(animFolder, $"{animPrefix}_Unconscious", 3);
+            Sprite[] dead = LoadFrameSequence(animFolder, $"{animPrefix}_Dead", 2);
+            asset.SetAnimationFrames(idle, move, attack, eat, unconscious, dead);
+
             EditorUtility.SetDirty(asset);
             return asset;
+        }
+
+        public static Sprite[] LoadFrameSequence(string folder, string prefix, int count)
+        {
+            var frames = new Sprite[count];
+            for (int i = 0; i < count; i++)
+            {
+                string p = $"{folder}/{prefix}_{i}.png";
+                Sprite s = AssetDatabase.LoadAssetAtPath<Sprite>(p);
+                if (s == null)
+                {
+                    string msg = $"[Content] Missing animation frame Sprite at {p}";
+                    Debug.LogError(msg);
+                    throw new System.InvalidOperationException(msg);
+                }
+                frames[i] = s;
+            }
+            return frames;
         }
 
         private static void EnsureFolder(string folderPath)

@@ -22,7 +22,7 @@ namespace SurvivalTerminal.Rendering
         [SerializeField] private Light sunLight;
 
         [Header("Time Settings")]
-        [SerializeField, Range(0f, 24f)] private float timeOfDay = 17.8f;
+        [SerializeField, Range(0f, 24f)] private float timeOfDay = 15.5f;
         [SerializeField, Min(10f)] private float dayDurationSeconds = 480f;
         [SerializeField] private bool pauseTime = false;
         [SerializeField] private bool previewInEditMode = true;
@@ -206,35 +206,35 @@ namespace SurvivalTerminal.Rendering
             ambientGradient = CreateGradient(
                 new[]
                 {
-                    new GradientColorKey(new Color(0.08f, 0.12f, 0.18f), 0.00f),
-                    new GradientColorKey(new Color(0.10f, 0.14f, 0.21f), 0.22f),
-                    new GradientColorKey(new Color(0.26f, 0.24f, 0.28f), 0.30f),
-                    new GradientColorKey(new Color(0.42f, 0.46f, 0.52f), 0.52f),
-                    new GradientColorKey(new Color(0.22f, 0.24f, 0.32f), 0.74f),
-                    new GradientColorKey(new Color(0.10f, 0.14f, 0.22f), 0.84f),
-                    new GradientColorKey(new Color(0.08f, 0.12f, 0.18f), 1.00f)
+                    new GradientColorKey(new Color(0.22f, 0.27f, 0.38f), 0.00f),
+                    new GradientColorKey(new Color(0.24f, 0.29f, 0.40f), 0.22f),
+                    new GradientColorKey(new Color(0.36f, 0.34f, 0.42f), 0.30f),
+                    new GradientColorKey(new Color(0.48f, 0.52f, 0.58f), 0.52f),
+                    new GradientColorKey(new Color(0.34f, 0.33f, 0.42f), 0.74f),
+                    new GradientColorKey(new Color(0.24f, 0.29f, 0.40f), 0.84f),
+                    new GradientColorKey(new Color(0.22f, 0.27f, 0.38f), 1.00f)
                 });
 
             fogGradient = CreateGradient(
                 new[]
                 {
-                    new GradientColorKey(new Color(0.06f, 0.10f, 0.15f), 0.00f),
-                    new GradientColorKey(new Color(0.09f, 0.13f, 0.19f), 0.22f),
-                    new GradientColorKey(new Color(0.24f, 0.22f, 0.26f), 0.30f),
-                    new GradientColorKey(new Color(0.30f, 0.36f, 0.42f), 0.52f),
-                    new GradientColorKey(new Color(0.11f, 0.16f, 0.21f), 0.74f),
-                    new GradientColorKey(new Color(0.07f, 0.11f, 0.16f), 0.84f),
-                    new GradientColorKey(new Color(0.06f, 0.10f, 0.15f), 1.00f)
+                    new GradientColorKey(new Color(0.09f, 0.14f, 0.22f), 0.00f),
+                    new GradientColorKey(new Color(0.11f, 0.16f, 0.24f), 0.22f),
+                    new GradientColorKey(new Color(0.26f, 0.24f, 0.29f), 0.30f),
+                    new GradientColorKey(new Color(0.32f, 0.38f, 0.44f), 0.52f),
+                    new GradientColorKey(new Color(0.16f, 0.20f, 0.27f), 0.74f),
+                    new GradientColorKey(new Color(0.10f, 0.15f, 0.23f), 0.84f),
+                    new GradientColorKey(new Color(0.09f, 0.14f, 0.22f), 1.00f)
                 });
 
             sunIntensityCurve = new AnimationCurve(
-                new Keyframe(0.00f, 0.42f),
-                new Keyframe(0.22f, 0.38f),
-                new Keyframe(0.29f, 1.15f),
+                new Keyframe(0.00f, 0.88f),
+                new Keyframe(0.22f, 0.85f),
+                new Keyframe(0.29f, 1.30f),
                 new Keyframe(0.50f, 1.95f),
-                new Keyframe(0.74f, 0.95f),
-                new Keyframe(0.83f, 0.46f),
-                new Keyframe(1.00f, 0.42f));
+                new Keyframe(0.74f, 1.18f),
+                new Keyframe(0.83f, 0.92f),
+                new Keyframe(1.00f, 0.88f));
         }
 
         private static Gradient CreateGradient(GradientColorKey[] colorKeys)

@@ -165,7 +165,7 @@ namespace SurvivalTerminal.Editor
 
             // Sun / Moon & Global Volume
             var sunGO = new GameObject("Directional Light (Sun/Moon)");
-            sunGO.transform.SetParent(lightingRoot.transform);
+            sunGO.transform.SetParent(lightingRoot.transform, false);
             var sunLight = sunGO.AddComponent<Light>();
             sunLight.type = LightType.Directional;
             sunLight.shadows = LightShadows.Soft;
@@ -173,7 +173,7 @@ namespace SurvivalTerminal.Editor
             var dayNight = sunGO.AddComponent<DayNightCycleController>();
 
             var volumeGO = new GameObject("Global Volume");
-            volumeGO.transform.SetParent(lightingRoot.transform);
+            volumeGO.transform.SetParent(lightingRoot.transform, false);
             var volume = volumeGO.AddComponent<Volume>();
             volume.isGlobal = true;
             volume.priority = 1f;
@@ -182,13 +182,13 @@ namespace SurvivalTerminal.Editor
             // Ground plane (64m x 64m) with NavMeshSurface
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Ground_Scraplands";
-            ground.transform.SetParent(envRoot.transform);
+            ground.transform.SetParent(envRoot.transform, false);
             ground.transform.position = Vector3.zero;
             ground.transform.localScale = new Vector3(6.4f, 1f, 6.4f);
             ground.GetComponent<Renderer>().sharedMaterial = matGround;
             var navSurface = ground.AddComponent<NavMeshSurface>();
 
-            BuildRuinsAndCover(envRoot.transform, matRuin, matSprite);
+            BuildRuinsAndCover(envRoot.transform, matRuin, matScrapWood, matSprite);
             BuildTerminalObelisk(new Vector3(0f, 0f, 10.5f), matObelisk, matRuin);
             BuildCampfire(new Vector3(-2.6f, 0f, -1.0f), matSprite);
             BuildScrapWorkbench(new Vector3(-4.8f, 0f, 0.4f), matSprite);
@@ -323,6 +323,7 @@ namespace SurvivalTerminal.Editor
 
             int totalSpriteRenderers = 0;
             var nullSpriteNames = new List<string>();
+            var offsetVisualNames = new List<string>();
             foreach (GameObject root in scene.GetRootGameObjects())
             {
                 foreach (SpriteRenderer sr in root.GetComponentsInChildren<SpriteRenderer>(includeInactive: true))
@@ -332,12 +333,21 @@ namespace SurvivalTerminal.Editor
                     {
                         nullSpriteNames.Add(sr.transform.parent != null ? $"{sr.transform.parent.name}/{sr.name}" : sr.name);
                     }
+                    if (sr.name == "Visual" && sr.transform.localPosition.sqrMagnitude > 0.001f)
+                    {
+                        offsetVisualNames.Add($"{(sr.transform.parent != null ? sr.transform.parent.name : sr.name)}={sr.transform.localPosition}");
+                    }
                 }
             }
             if (nullSpriteNames.Count > 0 || totalSpriteRenderers < 30)
             {
                 throw new System.InvalidOperationException(
                     $"[SceneBuilder] SpriteRenderer validation failed (total={totalSpriteRenderers}, null={nullSpriteNames.Count}): {string.Join(", ", nullSpriteNames)}");
+            }
+            if (offsetVisualNames.Count > 0)
+            {
+                throw new System.InvalidOperationException(
+                    $"[SceneBuilder] Visual offset validation failed (must be localPosition=0): {string.Join(", ", offsetVisualNames)}");
             }
 
             if (gridManager == null || gridManager.Catalog == null || gridManager.Catalog.Length < 7)
@@ -368,6 +378,21 @@ namespace SurvivalTerminal.Editor
                 }
             }
 
+            // Validate Survivor 7 animation frame arrays
+            var playerAnim = player.GetComponent<PlayerSpriteAnimator>();
+            if (playerAnim == null)
+            {
+                throw new System.InvalidOperationException("[SceneBuilder] Player missing PlayerSpriteAnimator.");
+            }
+            var animSO = new SerializedObject(playerAnim);
+            ValidateFrameArrayProp(animSO, "idleFrames", 4, "Player");
+            ValidateFrameArrayProp(animSO, "moveFrames", 6, "Player");
+            ValidateFrameArrayProp(animSO, "attackFrames", 4, "Player");
+            ValidateFrameArrayProp(animSO, "eatFrames", 4, "Player");
+            ValidateFrameArrayProp(animSO, "dodgeFrames", 3, "Player");
+            ValidateFrameArrayProp(animSO, "hurtFrames", 2, "Player");
+            ValidateFrameArrayProp(animSO, "faintFrames", 3, "Player");
+
             DinoController[] dinos = dinosRoot.GetComponentsInChildren<DinoController>(includeInactive: true);
             if (dinos.Length == 0)
             {
@@ -382,31 +407,68 @@ namespace SurvivalTerminal.Editor
                 {
                     throw new System.InvalidOperationException($"[SceneBuilder] Dino '{d.name}' has null species or null sprite.");
                 }
+                ValidateSpriteArray(sp.IdleFrames, 4, $"{sp.SpeciesId}.IdleFrames");
+                ValidateSpriteArray(sp.MoveFrames, 6, $"{sp.SpeciesId}.MoveFrames");
+                ValidateSpriteArray(sp.AttackFrames, 4, $"{sp.SpeciesId}.AttackFrames");
+                ValidateSpriteArray(sp.EatFrames, 4, $"{sp.SpeciesId}.EatFrames");
+                ValidateSpriteArray(sp.UnconsciousFrames, 3, $"{sp.SpeciesId}.UnconsciousFrames");
+                ValidateSpriteArray(sp.DeadFrames, 2, $"{sp.SpeciesId}.DeadFrames");
             }
 
-            Debug.Log($"[SceneBuilder] VALIDATION PASSED: {totalSpriteRenderers} SpriteRenderers, {gridManager.Catalog.Length} buildables, {startProp.arraySize} starting items, {dinos.Length} dinos, shader={matSprite.shader.name}.");
+            Debug.Log($"[SceneBuilder] VALIDATION PASSED: {totalSpriteRenderers} SpriteRenderers (all localPos=0), {gridManager.Catalog.Length} buildables, {startProp.arraySize} starting items, {dinos.Length} dinos, 95 anim frames verified, shader={matSprite.shader.name}.");
         }
 
-        private static void BuildRuinsAndCover(Transform parent, Material matRuin, Material matSprite)
+        private static void ValidateFrameArrayProp(SerializedObject so, string propName, int expectedLen, string label)
+        {
+            SerializedProperty prop = so.FindProperty(propName);
+            if (prop == null || prop.arraySize != expectedLen)
+            {
+                throw new System.InvalidOperationException($"[SceneBuilder] {label}.{propName} count mismatch (got {(prop != null ? prop.arraySize : -1)}, expected {expectedLen}).");
+            }
+            for (int i = 0; i < prop.arraySize; i++)
+            {
+                if (prop.GetArrayElementAtIndex(i).objectReferenceValue == null)
+                {
+                    throw new System.InvalidOperationException($"[SceneBuilder] {label}.{propName}[{i}] is null.");
+                }
+            }
+        }
+
+        private static void ValidateSpriteArray(Sprite[] arr, int expectedLen, string label)
+        {
+            if (arr == null || arr.Length != expectedLen)
+            {
+                throw new System.InvalidOperationException($"[SceneBuilder] {label} count mismatch (got {(arr != null ? arr.Length : -1)}, expected {expectedLen}).");
+            }
+            for (int i = 0; i < arr.Length; i++)
+            {
+                if (arr[i] == null)
+                {
+                    throw new System.InvalidOperationException($"[SceneBuilder] {label}[{i}] is null.");
+                }
+            }
+        }
+
+        private static void BuildRuinsAndCover(Transform parent, Material matRuin, Material matScrapWood, Material matSprite)
         {
             var ruinsRoot = new GameObject("Ruins & Props");
-            ruinsRoot.transform.SetParent(parent);
+            ruinsRoot.transform.SetParent(parent, false);
 
             CreateBox("RuinWall_Left", ruinsRoot.transform, new Vector3(-9.5f, 1.8f, 3.0f), new Vector3(1.2f, 3.6f, 10.5f), new Vector3(0f, 8f, 0f), matRuin);
             CreateBox("RuinWall_Right", ruinsRoot.transform, new Vector3(9.5f, 2.2f, 3.5f), new Vector3(1.2f, 4.4f, 9.5f), new Vector3(0f, -10f, 0f), matRuin);
             CreateBox("RuinWall_BackLeft", ruinsRoot.transform, new Vector3(-6.2f, 1.4f, 11.4f), new Vector3(5.8f, 2.8f, 1.0f), new Vector3(0f, 4f, 0f), matRuin);
             CreateBox("RuinWall_BackRight", ruinsRoot.transform, new Vector3(6.6f, 1.9f, 11.2f), new Vector3(5.2f, 3.8f, 1.0f), new Vector3(0f, -6f, 0f), matRuin);
 
-            CreateBox("Shelter_Post1", ruinsRoot.transform, new Vector3(-6.2f, 1.2f, -1.6f), new Vector3(0.25f, 2.4f, 0.25f), Vector3.zero, matRuin);
-            CreateBox("Shelter_Post2", ruinsRoot.transform, new Vector3(-4.0f, 1.2f, -1.6f), new Vector3(0.25f, 2.4f, 0.25f), Vector3.zero, matRuin);
-            CreateBox("Shelter_Post3", ruinsRoot.transform, new Vector3(-6.2f, 1.0f, 1.0f), new Vector3(0.25f, 2.0f, 0.25f), Vector3.zero, matRuin);
-            CreateBox("Shelter_Post4", ruinsRoot.transform, new Vector3(-4.0f, 1.0f, 1.0f), new Vector3(0.25f, 2.0f, 0.25f), Vector3.zero, matRuin);
-            CreateBox("Shelter_Roof", ruinsRoot.transform, new Vector3(-5.1f, 2.35f, -0.3f), new Vector3(3.0f, 0.2f, 3.4f), new Vector3(-8f, 0f, 0f), matRuin);
+            CreateBox("Shelter_Post1", ruinsRoot.transform, new Vector3(-6.2f, 1.2f, -1.6f), new Vector3(0.25f, 2.4f, 0.25f), Vector3.zero, matScrapWood);
+            CreateBox("Shelter_Post2", ruinsRoot.transform, new Vector3(-4.0f, 1.2f, -1.6f), new Vector3(0.25f, 2.4f, 0.25f), Vector3.zero, matScrapWood);
+            CreateBox("Shelter_Post3", ruinsRoot.transform, new Vector3(-6.2f, 1.0f, 1.0f), new Vector3(0.25f, 2.0f, 0.25f), Vector3.zero, matScrapWood);
+            CreateBox("Shelter_Post4", ruinsRoot.transform, new Vector3(-4.0f, 1.0f, 1.0f), new Vector3(0.25f, 2.0f, 0.25f), Vector3.zero, matScrapWood);
+            CreateBox("Shelter_Roof", ruinsRoot.transform, new Vector3(-5.1f, 2.35f, -0.3f), new Vector3(3.0f, 0.2f, 3.4f), new Vector3(-8f, 0f, 0f), matScrapWood);
 
             CreateBox("Pillar_MidLeft", ruinsRoot.transform, new Vector3(-5.8f, 1.5f, 5.2f), new Vector3(1.1f, 3.0f, 1.1f), new Vector3(0f, 18f, 0f), matRuin);
             CreateBox("Pillar_MidRight", ruinsRoot.transform, new Vector3(6.0f, 2.1f, 4.8f), new Vector3(1.1f, 4.2f, 1.1f), new Vector3(0f, -14f, 0f), matRuin);
-            CreateBox("Crate_01", ruinsRoot.transform, new Vector3(4.8f, 0.55f, -0.5f), new Vector3(1.1f, 1.1f, 1.1f), new Vector3(0f, 22f, 0f), matRuin);
-            CreateBox("Crate_02", ruinsRoot.transform, new Vector3(5.8f, 0.45f, -1.4f), new Vector3(0.9f, 0.9f, 0.9f), new Vector3(0f, -12f, 0f), matRuin);
+            CreateBox("Crate_01", ruinsRoot.transform, new Vector3(4.8f, 0.55f, -0.5f), new Vector3(1.1f, 1.1f, 1.1f), new Vector3(0f, 22f, 0f), matScrapWood);
+            CreateBox("Crate_02", ruinsRoot.transform, new Vector3(5.8f, 0.45f, -1.4f), new Vector3(0.9f, 0.9f, 0.9f), new Vector3(0f, -12f, 0f), matScrapWood);
 
             Sprite grassSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/ScrapGrass_Cluster.png");
             if (grassSprite != null)
@@ -421,8 +483,8 @@ namespace SurvivalTerminal.Editor
                 for (int i = 0; i < grassSpots.Length; i++)
                 {
                     var g = new GameObject($"ScrapGrass_{i:00}");
-                    g.transform.SetParent(ruinsRoot.transform);
-                    g.transform.position = grassSpots[i];
+                    g.transform.SetParent(ruinsRoot.transform, false);
+                    g.transform.localPosition = grassSpots[i];
                     var sr = g.AddComponent<SpriteRenderer>();
                     sr.sprite = grassSprite;
                     sr.sharedMaterial = matSprite;
@@ -443,21 +505,21 @@ namespace SurvivalTerminal.Editor
 
             var crystal = GameObject.CreatePrimitive(PrimitiveType.Cube);
             crystal.name = "FloatingBeaconCrystal";
-            crystal.transform.SetParent(root.transform);
+            crystal.transform.SetParent(root.transform, false);
             crystal.transform.localPosition = new Vector3(0f, 8.2f, 0f);
             crystal.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
             crystal.transform.localScale = new Vector3(0.65f, 0.65f, 0.65f);
             crystal.GetComponent<Renderer>().sharedMaterial = matObelisk;
 
             var lightGO = new GameObject("Obelisk_CyanLight");
-            lightGO.transform.SetParent(root.transform);
+            lightGO.transform.SetParent(root.transform, false);
             lightGO.transform.localPosition = new Vector3(0f, 3.2f, -1.6f);
             var pointLight = lightGO.AddComponent<Light>();
             pointLight.type = LightType.Point;
             pointLight.color = new Color(0.13f, 0.90f, 1.00f);
             pointLight.range = 16f;
             pointLight.intensity = 8f;
-            pointLight.shadows = LightShadows.Soft;
+            pointLight.shadows = LightShadows.None;
 
             var pulse = root.AddComponent<TerminalObeliskPulse>();
             var so = new SerializedObject(pulse);
@@ -472,7 +534,8 @@ namespace SurvivalTerminal.Editor
             var root = new GameObject("Campfire");
             root.transform.position = position;
             var visual = new GameObject("Visual");
-            visual.transform.SetParent(root.transform);
+            visual.transform.SetParent(root.transform, false);
+            visual.transform.localPosition = Vector3.zero;
             visual.transform.localScale = new Vector3(1.4f, 1.4f, 1f);
             var sr = visual.AddComponent<SpriteRenderer>();
             sr.sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/Campfire_Idle.png");
@@ -484,12 +547,12 @@ namespace SurvivalTerminal.Editor
             col.radius = 0.45f; col.height = 1.0f; col.center = new Vector3(0f, 0.5f, 0f);
 
             var lightGO = new GameObject("Campfire_WarmLight");
-            lightGO.transform.SetParent(root.transform);
+            lightGO.transform.SetParent(root.transform, false);
             lightGO.transform.localPosition = new Vector3(0f, 0.9f, -0.15f);
             var pointLight = lightGO.AddComponent<Light>();
             pointLight.type = LightType.Point;
             pointLight.color = new Color(1.00f, 0.48f, 0.18f);
-            pointLight.range = 11f; pointLight.intensity = 6f; pointLight.shadows = LightShadows.Soft;
+            pointLight.range = 11f; pointLight.intensity = 6f; pointLight.shadows = LightShadows.None;
             lightGO.AddComponent<LightFlicker>();
 
             root.AddComponent<CraftingStation>().Configure(CraftingStationType.Campfire, "Lửa Trại", 3.4f, 6f);
@@ -500,7 +563,8 @@ namespace SurvivalTerminal.Editor
             var root = new GameObject("ScrapWorkbench_Starter");
             root.transform.position = position;
             var visual = new GameObject("Visual");
-            visual.transform.SetParent(root.transform);
+            visual.transform.SetParent(root.transform, false);
+            visual.transform.localPosition = Vector3.zero;
             visual.transform.localScale = new Vector3(1.35f, 1.35f, 1f);
             var sr = visual.AddComponent<SpriteRenderer>();
             sr.sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/ScrapWorkbench_Idle.png");
@@ -512,7 +576,7 @@ namespace SurvivalTerminal.Editor
             col.size = new Vector3(1.8f, 1.4f, 1.1f); col.center = new Vector3(0f, 0.7f, 0f);
 
             var lightGO = new GameObject("Workbench_CyanLight");
-            lightGO.transform.SetParent(root.transform);
+            lightGO.transform.SetParent(root.transform, false);
             lightGO.transform.localPosition = new Vector3(0f, 1.4f, -0.45f);
             var pointLight = lightGO.AddComponent<Light>();
             pointLight.type = LightType.Point;
@@ -525,14 +589,15 @@ namespace SurvivalTerminal.Editor
         private static void BuildCombatDummy(Transform parent, Vector3 position, Material matSprite)
         {
             var root = new GameObject("CombatDummy_Training");
-            root.transform.SetParent(parent);
+            root.transform.SetParent(parent, false);
             root.transform.position = position;
 
             var col = root.AddComponent<CapsuleCollider>();
             col.radius = 0.55f; col.height = 1.8f; col.center = new Vector3(0f, 0.9f, 0f);
 
             var visual = new GameObject("Visual");
-            visual.transform.SetParent(root.transform);
+            visual.transform.SetParent(root.transform, false);
+            visual.transform.localPosition = Vector3.zero;
             visual.transform.localScale = new Vector3(1.15f, 1.15f, 1f);
             var sr = visual.AddComponent<SpriteRenderer>();
             sr.sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/CombatDummy_Idle.png");
@@ -551,7 +616,7 @@ namespace SurvivalTerminal.Editor
         private static void BuildM1ResourceNodes(Transform parent, Material matSprite, M1ContentCatalog catalog)
         {
             var nodesRoot = new GameObject("M1_ResourceNodes");
-            nodesRoot.transform.SetParent(parent);
+            nodesRoot.transform.SetParent(parent, false);
 
             Sprite treeSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/ScrapTree_Node.png");
             Sprite rockSprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Props/StoneBoulder_Node.png");
@@ -620,13 +685,14 @@ namespace SurvivalTerminal.Editor
             int bonusQty, ToolType preferredTool, float maxHealth, float respawnSeconds)
         {
             var go = new GameObject(name);
-            go.transform.SetParent(parent);
-            go.transform.position = position;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = position;
             var col = go.AddComponent<CapsuleCollider>();
             col.radius = colliderRadius; col.height = colliderHeight; col.center = new Vector3(0f, colliderHeight * 0.5f, 0f);
 
             var visual = new GameObject("Visual");
-            visual.transform.SetParent(go.transform);
+            visual.transform.SetParent(go.transform, false);
+            visual.transform.localPosition = Vector3.zero;
             visual.transform.localScale = visualScale;
             var sr = visual.AddComponent<SpriteRenderer>();
             sr.sprite = sprite; sr.sharedMaterial = matSprite;
@@ -654,33 +720,40 @@ namespace SurvivalTerminal.Editor
         private static void BuildRadiationZone(Transform parent, Vector3 position, float radius)
         {
             var root = new GameObject("RadiationZone_TerminalLeak");
-            root.transform.SetParent(parent);
-            root.transform.position = position;
+            root.transform.SetParent(parent, false);
+            root.transform.localPosition = position;
 
-            var disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            var disc = GameObject.CreatePrimitive(PrimitiveType.Quad);
             disc.name = "HazardRing";
-            disc.transform.SetParent(root.transform);
-            disc.transform.localPosition = new Vector3(0f, 0.03f, 0f);
-            disc.transform.localScale = new Vector3(radius * 2f, 0.02f, radius * 2f);
+            disc.transform.SetParent(root.transform, false);
+            disc.transform.localPosition = new Vector3(0f, 0.04f, 0f);
+            disc.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            disc.transform.localScale = new Vector3(radius * 2f, radius * 2f, 1f);
             Object.DestroyImmediate(disc.GetComponent<Collider>());
 
             var ringMat = LoadOrCreateMaterial($"{MaterialsRoot}/Mat_RadZone.mat", Shader.Find("Universal Render Pipeline/Unlit"));
-            ringMat.SetColor("_BaseColor", new Color(0.96f, 0.14f, 0.42f, 0.24f));
+            var ringTex = AssetDatabase.LoadAssetAtPath<Texture2D>($"{Textures3DRoot}/Tex_RadRing.png");
+            if (ringTex != null) ringMat.SetTexture("_BaseMap", ringTex);
+            ringMat.SetColor("_BaseColor", new Color(1f, 0.25f, 0.55f, 0.78f));
             ringMat.SetFloat("_Surface", 1f);
+            ringMat.SetFloat("_Blend", 0f);
+            ringMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             ringMat.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
             ringMat.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
             ringMat.SetInt("_ZWrite", 0);
             ringMat.renderQueue = (int)RenderQueue.Transparent;
             EditorUtility.SetDirty(ringMat);
-            disc.GetComponent<Renderer>().sharedMaterial = ringMat;
+            var ringRenderer = disc.GetComponent<Renderer>();
+            ringRenderer.sharedMaterial = ringMat;
+            ringRenderer.shadowCastingMode = ShadowCastingMode.Off;
 
             var lightGO = new GameObject("RadHazard_Light");
-            lightGO.transform.SetParent(root.transform);
+            lightGO.transform.SetParent(root.transform, false);
             lightGO.transform.localPosition = new Vector3(0f, 1.8f, 0f);
             var pointLight = lightGO.AddComponent<Light>();
             pointLight.type = LightType.Point;
             pointLight.color = new Color(1.00f, 0.18f, 0.45f);
-            pointLight.range = radius * 1.9f; pointLight.intensity = 5.5f; pointLight.shadows = LightShadows.None;
+            pointLight.range = radius * 1.9f; pointLight.intensity = 4.2f; pointLight.shadows = LightShadows.None;
 
             var zone = root.AddComponent<RadiationZone>();
             var so = new SerializedObject(zone);
@@ -693,8 +766,8 @@ namespace SurvivalTerminal.Editor
         private static GameObject SpawnDino(Transform parent, DinoSpeciesSO species, string nickname, int level, bool tamed, Vector3 pos, Material matSprite)
         {
             var go = new GameObject($"{(tamed ? "Tamed" : "Wild")}_{species.SpeciesId}_{(nickname ?? level.ToString())}");
-            go.transform.SetParent(parent);
-            go.transform.position = pos;
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
             go.tag = tamed ? "Player" : "Untagged";
 
             var col = go.AddComponent<CapsuleCollider>();
@@ -707,7 +780,8 @@ namespace SurvivalTerminal.Editor
             agent.stoppingDistance = 1.6f;
 
             var visual = new GameObject("Visual");
-            visual.transform.SetParent(go.transform);
+            visual.transform.SetParent(go.transform, false);
+            visual.transform.localPosition = Vector3.zero;
             visual.transform.localScale = Vector3.one * species.SpriteScale;
             var sr = visual.AddComponent<SpriteRenderer>();
             sr.sprite = species.Sprite; sr.sharedMaterial = matSprite;
@@ -716,7 +790,7 @@ namespace SurvivalTerminal.Editor
             var flash = visual.AddComponent<SpriteHitFlash>();
 
             var seat = new GameObject("MountSeat");
-            seat.transform.SetParent(go.transform);
+            seat.transform.SetParent(go.transform, false);
             seat.transform.localPosition = new Vector3(0f, 1.05f, 0f);
 
             var dino = go.AddComponent<DinoController>();
@@ -744,7 +818,8 @@ namespace SurvivalTerminal.Editor
             cc.height = 1.6f; cc.radius = 0.35f; cc.center = new Vector3(0f, 0.8f, 0f);
 
             var visual = new GameObject("Visual");
-            visual.transform.SetParent(player.transform);
+            visual.transform.SetParent(player.transform, false);
+            visual.transform.localPosition = Vector3.zero;
             var sr = visual.AddComponent<SpriteRenderer>();
             sr.sprite = AssetDatabase.LoadAssetAtPath<Sprite>($"{SpritesRoot}/Player/Survivor_Idle.png");
             sr.sharedMaterial = matSprite;
@@ -859,8 +934,36 @@ namespace SurvivalTerminal.Editor
             interSO.FindProperty("playerFlash").objectReferenceValue = flash;
             interSO.ApplyModifiedPropertiesWithoutUndo();
 
-            player.AddComponent<PlayerSpriteAnimator>();
+            var playerAnim = player.AddComponent<PlayerSpriteAnimator>();
+            var animSO = new SerializedObject(playerAnim);
+            animSO.FindProperty("movement").objectReferenceValue = movement;
+            animSO.FindProperty("combat").objectReferenceValue = combat;
+            animSO.FindProperty("interactor").objectReferenceValue = interactor;
+            animSO.FindProperty("vitals").objectReferenceValue = vitals;
+            animSO.FindProperty("spriteRenderer").objectReferenceValue = sr;
+            animSO.FindProperty("hitFlash").objectReferenceValue = flash;
+
+            string playerFramesDir = $"{SpritesRoot}/Player/Frames";
+            AssignSpriteArray(animSO, "idleFrames", M1ContentAssetBuilder.LoadFrameSequence(playerFramesDir, "Survivor_Idle", 4));
+            AssignSpriteArray(animSO, "moveFrames", M1ContentAssetBuilder.LoadFrameSequence(playerFramesDir, "Survivor_Move", 6));
+            AssignSpriteArray(animSO, "attackFrames", M1ContentAssetBuilder.LoadFrameSequence(playerFramesDir, "Survivor_Attack", 4));
+            AssignSpriteArray(animSO, "eatFrames", M1ContentAssetBuilder.LoadFrameSequence(playerFramesDir, "Survivor_Eat", 4));
+            AssignSpriteArray(animSO, "dodgeFrames", M1ContentAssetBuilder.LoadFrameSequence(playerFramesDir, "Survivor_Dodge", 3));
+            AssignSpriteArray(animSO, "hurtFrames", M1ContentAssetBuilder.LoadFrameSequence(playerFramesDir, "Survivor_Hurt", 2));
+            AssignSpriteArray(animSO, "faintFrames", M1ContentAssetBuilder.LoadFrameSequence(playerFramesDir, "Survivor_Faint", 3));
+            animSO.ApplyModifiedPropertiesWithoutUndo();
+
             return player;
+        }
+
+        private static void AssignSpriteArray(SerializedObject so, string propName, Sprite[] frames)
+        {
+            SerializedProperty prop = so.FindProperty(propName);
+            prop.arraySize = frames.Length;
+            for (int i = 0; i < frames.Length; i++)
+            {
+                prop.GetArrayElementAtIndex(i).objectReferenceValue = frames[i];
+            }
         }
 
         private static void SetStartingItem(SerializedProperty element, ItemDataSO item, int amount)
@@ -873,7 +976,7 @@ namespace SurvivalTerminal.Editor
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
-            go.transform.SetParent(parent);
+            go.transform.SetParent(parent, false);
             go.transform.localPosition = pos;
             go.transform.localRotation = Quaternion.Euler(euler);
             go.transform.localScale = scale;

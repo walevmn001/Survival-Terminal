@@ -96,6 +96,8 @@ namespace SurvivalTerminal.Player
 
         public event Action<CraftingStationType> OnOpenCraftingRequested;
         public event Action OnToggleInventoryRequested;
+        public event Action<ItemDataSO> OnConsumableUsed;
+        public event Action<Vector3> OnHarvestSwing;
         public event Action<string> OnFeedbackMessage;
 
         private void Awake()
@@ -247,6 +249,7 @@ namespace SurvivalTerminal.Player
 
             if (NearestTamingDino != null)
             {
+                OnHarvestSwing?.Invoke(NearestTamingDino.transform.position);
                 NearestTamingDino.Interact(gameObject);
                 return;
             }
@@ -268,6 +271,7 @@ namespace SurvivalTerminal.Player
                 }
 
                 _harvestTimer = harvestCooldown;
+                OnHarvestSwing?.Invoke(NearestNode.transform.position);
                 ToolType tool = inventory != null ? inventory.ActiveToolType : ToolType.Hand;
                 float power = inventory != null ? inventory.ActiveHarvestPower : 1f;
                 HarvestResult result = NearestNode.Harvest(tool, power);
@@ -311,6 +315,7 @@ namespace SurvivalTerminal.Player
                 if (vitals.ApplyConsumable(item))
                 {
                     inventory.RemoveFromSlot(slotIndex, 1);
+                    OnConsumableUsed?.Invoke(item);
                     OnFeedbackMessage?.Invoke($"Đã dùng {item.DisplayName}");
                     return true;
                 }

@@ -51,6 +51,8 @@ namespace SurvivalTerminal.Player
         private float _radReliefRate;
         private float _alertCooldown;
         private float _staminaRegenDelay;
+        private bool _isFainted;
+        private float _faintTimer;
 
         public float CurrentHP => _hp;
         public float MaxHP => maxHP;
@@ -62,7 +64,8 @@ namespace SurvivalTerminal.Player
                 return maxHP * (1f - 0.40f * radOver);
             }
         }
-        public bool IsAlive => _hp > 0f;
+        public bool IsAlive => _hp > 0f && !_isFainted;
+        public bool IsFainted => _isFainted;
         public float Stamina => _stamina;
         public float MaxStamina => maxStamina;
         public float Hunger => _hunger;
@@ -91,6 +94,8 @@ namespace SurvivalTerminal.Player
         }
 
         public event Action<string> OnStatusAlert;
+        public event Action<float> OnDamaged;
+        public event Action OnFainted;
         public event Action OnPlayerRespawned;
 
         private void Awake()
@@ -129,6 +134,18 @@ namespace SurvivalTerminal.Player
             float dt = Time.deltaTime;
             if (_alertCooldown > 0f) _alertCooldown -= dt;
             if (_staminaRegenDelay > 0f) _staminaRegenDelay -= dt;
+
+            if (_isFainted)
+            {
+                _faintTimer -= dt;
+                if (_faintTimer <= 0f)
+                {
+                    _isFainted = false;
+                    if (movement != null) movement.SetMovementLocked(false);
+                    RespawnPlayer();
+                }
+                return;
+            }
 
             // Hunger & Hydration decay
             _hunger = Mathf.Max(0f, _hunger - hungerDrainRate * dt);
@@ -187,7 +204,7 @@ namespace SurvivalTerminal.Player
 
             if (_hp <= 0f)
             {
-                RespawnPlayer();
+                TriggerFaint();
             }
         }
 
@@ -277,6 +294,11 @@ namespace SurvivalTerminal.Player
                 _hp = Mathf.Max(0f, _hp - info.amount);
             }
 
+            if (info.amount > 0f)
+            {
+                OnDamaged?.Invoke(info.amount);
+            }
+
             if (hitFlash != null)
             {
                 hitFlash.TriggerFlash(0.16f, new Color(1.0f, 0.24f, 0.36f, 1f));
@@ -284,8 +306,19 @@ namespace SurvivalTerminal.Player
 
             if (_hp <= 0f)
             {
-                RespawnPlayer();
+                TriggerFaint();
             }
+        }
+
+        private void TriggerFaint()
+        {
+            if (_isFainted) return;
+            _isFainted = true;
+            _faintTimer = 1.15f;
+            if (movement != null) movement.SetMovementLocked(true);
+            SurvivalTerminal.Combat.FloatingNumberPool.Spawn(transform.position + Vector3.up * 2.1f, "GỤC NGÃ!", new Color(1f, 0.32f, 0.42f), emphasize: true);
+            OnFainted?.Invoke();
+            RaiseAlert("Bạn đã gục ngã! Đang hồi sinh...", force: true);
         }
 
         public void SetRespawnPosition(Vector3 worldPos)

@@ -65,7 +65,7 @@ namespace SurvivalTerminal.UI
                 if (d == null || !d.IsAlive) continue;
 
                 float distSq = (_cam.transform.position - d.transform.position).sqrMagnitude;
-                if (distSq > 42f * 42f) continue;
+                if (distSq > 26f * 26f) continue;
 
                 Color hpColor = d.IsTamed
                     ? SurvivalUIPrimitives.AccentGreen
@@ -110,7 +110,9 @@ namespace SurvivalTerminal.UI
 
             BarWidget w = _widgets[index];
             Vector3 screen = _cam.WorldToScreenPoint(worldPos);
-            if (screen.z <= 0f)
+            float vx = Screen.width > 0 ? screen.x / Screen.width : -1f;
+            float vy = Screen.height > 0 ? screen.y / Screen.height : -1f;
+            if (screen.z <= 0f || vx < 0.05f || vx > 0.95f || vy < 0.14f || vy > 0.86f)
             {
                 w.go.SetActive(false);
                 return;
