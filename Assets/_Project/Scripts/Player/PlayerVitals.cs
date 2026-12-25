@@ -288,6 +288,22 @@ namespace SurvivalTerminal.Player
             }
         }
 
+        public void SetRespawnPosition(Vector3 worldPos)
+        {
+            respawnPosition = worldPos;
+            RaiseAlert("Đã lưu điểm hồi sinh tại Respawn Pod!", force: true);
+        }
+
+        public void RestoreState(float hp, float stamina, float hunger, float hydration, float radiation)
+        {
+            _radiation = Mathf.Clamp(radiation, 0f, maxRadiation);
+            _hp = Mathf.Clamp(hp, 1f, EffectiveMaxHP);
+            _stamina = Mathf.Clamp(stamina, 0f, maxStamina);
+            _hunger = Mathf.Clamp(hunger, 0f, maxHunger);
+            _hydration = Mathf.Clamp(hydration, 0f, maxHydration);
+            SyncWeightFromInventory();
+        }
+
         private void RespawnPlayer()
         {
             _hp = maxHP * 0.75f;

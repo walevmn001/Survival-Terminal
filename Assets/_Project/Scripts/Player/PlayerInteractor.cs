@@ -1,5 +1,7 @@
 using System;
+using SurvivalTerminal.Building;
 using SurvivalTerminal.Core;
+using SurvivalTerminal.Dinos;
 using SurvivalTerminal.Inventory;
 using SurvivalTerminal.Rendering;
 using SurvivalTerminal.World;
@@ -8,8 +10,8 @@ using UnityEngine;
 namespace SurvivalTerminal.Player
 {
     /// <summary>
-    /// Detects nearby resource nodes, pickups, crafting stations, and radiation pockets using
-    /// allocation-free OverlapSphereNonAlloc and registry scans, driving the context ACT button.
+    /// Detects nearby pickups, unconscious dinos (for taming feed), building pieces
+    /// (doors, storage, respawn pods), resource nodes, crafting stations, and radiation pockets.
     /// </summary>
     [DisallowMultipleComponent]
     public class PlayerInteractor : MonoBehaviour
@@ -19,37 +21,50 @@ namespace SurvivalTerminal.Player
         [SerializeField] private PlayerVitals vitals;
         [SerializeField] private PlayerMovementController movement;
         [SerializeField] private StationPlacer stationPlacer;
+        [SerializeField] private DinoSquadManager squadManager;
+        [SerializeField] private BuildPreviewController buildPreview;
         [SerializeField] private HD2DCameraRig cameraRig;
         [SerializeField] private SpriteHitFlash playerFlash;
 
         [Header("Detection")]
-        [SerializeField, Min(1f)] private float interactRadius = 2.9f;
+        [SerializeField, Min(1f)] private float interactRadius = 3.1f;
         [SerializeField, Min(0.1f)] private float harvestCooldown = 0.42f;
 
-        private readonly Collider[] _overlapBuffer = new Collider[32];
+        private readonly Collider[] _overlapBuffer = new Collider[36];
         private float _harvestTimer;
 
         public ResourceNode NearestNode { get; private set; }
         public CraftingStation NearestStation { get; private set; }
         public WorldItemPickup NearestPickup { get; private set; }
+        public DinoController NearestTamingDino { get; private set; }
+        public BuildingPiece NearestBuilding { get; private set; }
         public CraftingStationType ActiveStationType { get; private set; } = CraftingStationType.Hand;
         public bool IsNearCampfire { get; private set; }
         public float ExternalRadiationRate { get; private set; }
 
         public bool HasContextTarget =>
-            NearestPickup != null || NearestNode != null || NearestStation != null;
+            (buildPreview != null && buildPreview.IsBuildMode) ||
+            NearestPickup != null ||
+            NearestTamingDino != null ||
+            NearestBuilding != null ||
+            NearestNode != null ||
+            NearestStation != null;
 
         public string PrimaryActionLabel
         {
             get
             {
+                if (buildPreview != null && buildPreview.IsBuildMode) return "ĐẶT";
                 if (NearestPickup != null) return "NHẶT";
+                if (NearestTamingDino != null) return "TAME";
+                if (NearestBuilding != null) return "DÙNG";
                 if (NearestNode != null) return NearestNode.ActionVerb;
-                if (NearestStation != null) return "CHẾ TẠO";
+                if (NearestStation != null) return "CHẾ";
 
                 ItemDataSO equipped = inventory != null ? inventory.EquippedItem : null;
                 if (equipped != null && equipped.IsConsumable) return "DÙNG";
                 if (equipped != null && equipped.IsPlaceableStation) return "ĐẶT";
+                if (equipped != null && equipped.Category == ItemCategory.Augment) return "LẮP";
                 return "ACT";
             }
         }
@@ -58,13 +73,23 @@ namespace SurvivalTerminal.Player
         {
             get
             {
+                if (buildPreview != null && buildPreview.IsBuildMode)
+                {
+                    if (buildPreview.SelectedBuildable == null) return string.Empty;
+                    return buildPreview.CanPlaceCurrent
+                        ? $"ĐẶT {buildPreview.SelectedBuildable.DisplayName}"
+                        : buildPreview.LastInvalidReason;
+                }
                 if (NearestPickup != null) return NearestPickup.GetPromptText();
+                if (NearestTamingDino != null) return NearestTamingDino.GetPromptText();
+                if (NearestBuilding != null) return NearestBuilding.GetPromptText();
                 if (NearestNode != null) return NearestNode.GetPromptText();
                 if (NearestStation != null) return NearestStation.GetPromptText();
 
                 ItemDataSO equipped = inventory != null ? inventory.EquippedItem : null;
                 if (equipped != null && equipped.IsConsumable) return $"DÙNG {equipped.DisplayName}";
                 if (equipped != null && equipped.IsPlaceableStation) return $"ĐẶT {equipped.DisplayName}";
+                if (equipped != null && equipped.Category == ItemCategory.Augment) return $"LẮP {equipped.DisplayName}";
                 return string.Empty;
             }
         }
@@ -79,6 +104,8 @@ namespace SurvivalTerminal.Player
             if (vitals == null) vitals = GetComponent<PlayerVitals>();
             if (movement == null) movement = GetComponent<PlayerMovementController>();
             if (stationPlacer == null) stationPlacer = GetComponent<StationPlacer>();
+            if (squadManager == null) squadManager = GetComponent<DinoSquadManager>();
+            if (buildPreview == null) buildPreview = GetComponent<BuildPreviewController>();
             if (playerFlash == null) playerFlash = GetComponentInChildren<SpriteHitFlash>();
             if (cameraRig == null)
             {
@@ -92,13 +119,9 @@ namespace SurvivalTerminal.Player
 
         private void Update()
         {
-            if (_harvestTimer > 0f)
-            {
-                _harvestTimer -= Time.deltaTime;
-            }
+            if (_harvestTimer > 0f) _harvestTimer -= Time.deltaTime;
 
             ScanNearbyInteractables();
-            UpdateEnvironmentalState();
             HandleKeyboardShortcuts();
         }
 
@@ -109,16 +132,17 @@ namespace SurvivalTerminal.Player
 
             float bestNodeDistSq = float.MaxValue;
             float bestPickupDistSq = float.MaxValue;
+            float bestTameDistSq = float.MaxValue;
+            float bestBuildDistSq = float.MaxValue;
             ResourceNode bestNode = null;
             WorldItemPickup bestPickup = null;
+            DinoController bestTame = null;
+            BuildingPiece bestBuild = null;
 
             for (int i = 0; i < count; i++)
             {
                 Collider col = _overlapBuffer[i];
-                if (col == null || col.transform.root == transform.root)
-                {
-                    continue;
-                }
+                if (col == null || col.transform.root == transform.root) continue;
 
                 float distSq = (col.transform.position - transform.position).sqrMagnitude;
 
@@ -127,6 +151,22 @@ namespace SurvivalTerminal.Player
                 {
                     bestPickupDistSq = distSq;
                     bestPickup = pickup;
+                    continue;
+                }
+
+                var dino = col.GetComponentInParent<DinoController>();
+                if (dino != null && dino.CanInteract(gameObject) && distSq < bestTameDistSq)
+                {
+                    bestTameDistSq = distSq;
+                    bestTame = dino;
+                    continue;
+                }
+
+                var bp = col.GetComponentInParent<BuildingPiece>();
+                if (bp != null && bp.CanInteract(gameObject) && distSq < bestBuildDistSq)
+                {
+                    bestBuildDistSq = distSq;
+                    bestBuild = bp;
                     continue;
                 }
 
@@ -139,9 +179,10 @@ namespace SurvivalTerminal.Player
             }
 
             NearestPickup = bestPickup;
+            NearestTamingDino = bestTame;
+            NearestBuilding = bestBuild;
             NearestNode = bestNode;
 
-            // Scan crafting station registry for nearest station within its interactRadius.
             float bestStationDistSq = float.MaxValue;
             CraftingStation bestStation = null;
             bool nearCampfire = false;
@@ -158,10 +199,7 @@ namespace SurvivalTerminal.Player
                 float rSq = st.InteractRadius * st.InteractRadius;
                 if (dSq <= rSq)
                 {
-                    if (st.StationType == CraftingStationType.Campfire)
-                    {
-                        nearCampfire = true;
-                    }
+                    if (st.StationType == CraftingStationType.Campfire) nearCampfire = true;
                     totalRadRelief = Mathf.Max(totalRadRelief, st.RadReliefPerSecond);
                     if (dSq < bestStationDistSq)
                     {
@@ -193,16 +231,29 @@ namespace SurvivalTerminal.Player
             }
         }
 
-        private void UpdateEnvironmentalState()
-        {
-            // Reserved for future audio/ambient hooks when entering/exiting campfire warmth or radiation.
-        }
-
         public void TriggerPrimaryAction()
         {
+            if (buildPreview != null && buildPreview.IsBuildMode)
+            {
+                buildPreview.ConfirmPlace();
+                return;
+            }
+
             if (NearestPickup != null)
             {
                 NearestPickup.Interact(gameObject);
+                return;
+            }
+
+            if (NearestTamingDino != null)
+            {
+                NearestTamingDino.Interact(gameObject);
+                return;
+            }
+
+            if (NearestBuilding != null)
+            {
+                NearestBuilding.Interact(gameObject);
                 return;
             }
 
@@ -278,6 +329,18 @@ namespace SurvivalTerminal.Player
                 return false;
             }
 
+            if (item.Category == ItemCategory.Augment && squadManager != null)
+            {
+                if (squadManager.EquipAugmentOrSaddle(item, out string msg))
+                {
+                    inventory.RemoveFromSlot(slotIndex, 1);
+                    OnFeedbackMessage?.Invoke(msg);
+                    return true;
+                }
+                OnFeedbackMessage?.Invoke(msg);
+                return false;
+            }
+
             return false;
         }
 
@@ -289,10 +352,7 @@ namespace SurvivalTerminal.Player
 
             int dropQty = Mathf.Clamp(amount, 1, slot.count);
             ItemDataSO item = slot.item;
-            if (!inventory.RemoveFromSlot(slotIndex, dropQty))
-            {
-                return false;
-            }
+            if (!inventory.RemoveFromSlot(slotIndex, dropQty)) return false;
 
             Vector3 facing = movement != null ? movement.FacingDirection : Vector3.forward;
             Vector3 dropPos = transform.position + facing.normalized * 1.1f + Vector3.up * 0.6f;
@@ -304,18 +364,10 @@ namespace SurvivalTerminal.Player
         private void HandleKeyboardShortcuts()
         {
 #if !ENABLE_INPUT_SYSTEM
-            if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.F))
-            {
-                TriggerPrimaryAction();
-            }
-            if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.I) || Input.GetKeyDown(KeyCode.C))
-            {
-                OnToggleInventoryRequested?.Invoke();
-            }
-            if (Input.GetKeyDown(KeyCode.U) && inventory != null)
-            {
-                TryUseSlot(inventory.SelectedHotbarIndex);
-            }
+            if (Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.F)) TriggerPrimaryAction();
+            if (Input.GetKeyDown(KeyCode.Tab) || Input.GetKeyDown(KeyCode.I) || Input.GetKeyDown(KeyCode.C)) OnToggleInventoryRequested?.Invoke();
+            if (Input.GetKeyDown(KeyCode.U) && inventory != null) TryUseSlot(inventory.SelectedHotbarIndex);
+
             if (inventory != null)
             {
                 if (Input.GetKeyDown(KeyCode.Alpha1)) inventory.SelectHotbarSlot(0);

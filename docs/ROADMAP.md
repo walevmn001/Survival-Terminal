@@ -53,6 +53,7 @@ flowchart LR
 ---
 
 ### M2 (Tuần 5–6): Action Combat & Base Building
+> **Trạng thái code:** Đã triển khai đầy đủ — build chung cùng M1 & M3 trong bản Unity 6 WebGL (`0.3.0-m3`).
 - **Mục tiêu chính:** Hoàn thiện cảm giác đánh nhau đã tay và hệ thống xây căn cứ lưu lại được.
 - **Deliverables cụ thể:**
   - Hệ thống chiến đấu thời gian thực: `Dodge Roll` (i-frames + dư ảnh), `Cyber-Spear`, `Tranq Crossbow`, `Plasma Scythe` (kèm hit-stop, hit-flash, camera shake, damage numbers qua Object Pool).
@@ -67,6 +68,7 @@ flowchart LR
 ---
 
 ### M3 (Tuần 7–9): Dino AI, Taming, Mounting & Chain Skills
+> **Trạng thái code:** Đã triển khai đầy đủ — build chung cùng M1 & M2 trong bản Unity 6 WebGL (`0.3.0-m3`).
 - **Mục tiêu chính:** Đưa "linh hồn ARK" + "Chain Skill kiểu *Ash of Light*" vào game.
 - **Deliverables cụ thể:**
   - `DinoAI` State Machine (`WildWander`, `WildFlee`, `WildAggro`, `UnconsciousTaming`, `TamedFollow`, `TamedStay`, `TamedCombat`, `Mounted`, `Dead`) tích hợp `NavMeshSurface`.

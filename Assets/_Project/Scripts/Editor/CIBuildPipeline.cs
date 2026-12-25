@@ -104,7 +104,7 @@ namespace SurvivalTerminal.Editor
 
             PlayerSettings.companyName = "SurvivalTerminal";
             PlayerSettings.productName = "Survival Terminal";
-            PlayerSettings.bundleVersion = "0.1.0-m0";
+            PlayerSettings.bundleVersion = "0.3.0-m3";
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
 
@@ -112,6 +112,9 @@ namespace SurvivalTerminal.Editor
             PlayerSettings.WebGL.decompressionFallback = true;
             PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
             PlayerSettings.WebGL.template = "PROJECT:SurvivalMobile";
+#if UNITY_6000_0_OR_NEWER
+            UnityEditor.WebGL.UserBuildSettings.codeOptimization = UnityEditor.WebGL.WasmCodeOptimization.BuildTimes;
+#endif
 
             Directory.CreateDirectory(WebGLOutputPath);
             var options = new BuildPlayerOptions

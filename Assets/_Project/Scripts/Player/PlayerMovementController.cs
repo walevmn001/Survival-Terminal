@@ -41,6 +41,7 @@ namespace SurvivalTerminal.Player
         private float _dodgeCooldownTimer;
         private bool _isDodging;
         private bool _isSprinting;
+        private bool _movementLocked;
         private Vector2 _virtualMoveInput;
         private bool _virtualSprint;
         private bool _queuedDodge;
@@ -59,10 +60,25 @@ namespace SurvivalTerminal.Player
         public bool IsSprinting => _isSprinting;
         public bool IsDodging => _isDodging;
         public bool IsInvulnerable => _isDodging;
+        public bool IsMovementLocked => _movementLocked;
         public float NormalizedSpeed { get; private set; }
 
         public event Action OnDodgeStarted;
         public event Action OnDodgeEnded;
+
+        public void SetMovementLocked(bool locked)
+        {
+            _movementLocked = locked;
+            if (_controller != null)
+            {
+                _controller.enabled = !locked;
+            }
+            if (locked)
+            {
+                _isDodging = false;
+                _verticalVelocity = 0f;
+            }
+        }
 
         private void Awake()
         {
@@ -118,6 +134,13 @@ namespace SurvivalTerminal.Player
             if (flashPressed && hitFlash != null)
             {
                 hitFlash.TriggerFlash();
+            }
+
+            if (_movementLocked)
+            {
+                _isSprinting = sprintHeld && _moveInput.sqrMagnitude > 0.01f;
+                NormalizedSpeed = _moveInput.magnitude;
+                return;
             }
 
             if (_dodgeCooldownTimer > 0f)

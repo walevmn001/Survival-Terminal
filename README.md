@@ -25,6 +25,8 @@
 ## Trạng thái Hiện tại
 
 - **Chơi thử trực tiếp trên điện thoại / trình duyệt:** https://walevmn001.github.io/Survival-Terminal/
-- **Giai đoạn:** `Milestone M1 — Core Survival, Gathering & Crafting` (đã hoàn tất code & pixel art cho `PlayerVitals`, `ResourceNode`, `WorldItemPickup`, `InventorySystem` 20 ô + Hotbar 6 ô, `CraftingSystem` 14 item / 8 công thức, `Campfire` / `Scrap Workbench`, `RadiationZone`, và `InventoryCraftingPanelUI`).
-- **Tự động build không cần PC:** Đã cấu hình GitHub Actions cho cả **WebGL** (`GitHub Pages`) và **Android `.apk`** (`GitHub Releases`) — xem [CLOUD_BUILD_MOBILE_GUIDE.md](docs/CLOUD_BUILD_MOBILE_GUIDE.md). *(Bản preview WebGL độc lập cũ vẫn lưu tại `web-demo/index.html`.)*
-- **Bước tiếp theo:** Nghiệm thu bản build **M1** trên điện thoại → triển khai **Milestone M2 (Action Combat & Base Building)**.
+- **Giai đoạn:** `Milestone M1 + M2 + M3 (Combined Unity 6 WebGL Build)`
+  - **M1 (Survival & Crafting):** `PlayerVitals`, `ResourceNode`, `WorldItemPickup`, `InventorySystem` (20 ô + Hotbar 6 ô), `CraftingSystem` (21 vật phẩm / 15 công thức), `Campfire` / `Scrap Workbench`, `RadiationZone`.
+  - **M2 (Combat, Base Building & Save):** `Cyber-Spear` (combo 3 đòn), `Tranq Crossbow` (bắn Torpor), `Plasma Scythe` (AoE), `HitStop`, `DodgeAfterimage`, `FloatingNumberPool`, `CombatDummy`, `GridManager` 2m×2m (7 cấu kiện Tier 1 có Cửa xoay, Rương đồ, Respawn Pod), và `SaveManager` (JSON Save/Load qua `PlayerPrefs` trên WebGL).
+  - **M3 (Dino AI, Taming, Mounting & Chain Skills):** FSM 9 trạng thái với `NavMeshSurface`, thuần hóa Knockout/Override Cell, cưỡi thú farm gỗ/đá/scrap (`Iron-Trike`, `Forge-Ankylo`, `Volt-Raptor`), `DinoSquadManager` (Whistle commands + Saddle/ArcCoil augments), `ChainSkillManager` (`Chain Dash`, `Bastion Ram`, `Quake Slam`) và `WorldStatusOverlayUI`.
+- **Bước tiếp theo:** Playtest trọn vòng lặp **M1–M3** trên điện thoại → triển khai **Milestone M4 (Boss TITAN-VEX & Vertical Slice)**.
