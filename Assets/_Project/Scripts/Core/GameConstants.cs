@@ -7,7 +7,7 @@ namespace SurvivalTerminal.Core
     /// </summary>
     public static class GameConstants
     {
-        public const float PixelsPerUnit = 32f;
+        public const float PixelsPerUnit = 64f;
         public const float GridCellSize = 2f;
         public const float GridHeightStep = 2.5f;
 

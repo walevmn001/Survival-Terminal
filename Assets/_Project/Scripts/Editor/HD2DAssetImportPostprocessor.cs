@@ -4,7 +4,7 @@ using UnityEngine;
 namespace SurvivalTerminal.Editor
 {
     /// <summary>
-    /// Enforces pixel-art HD-2D import settings (32 PPU, Point filter, Uncompressed,
+    /// Enforces pixel-art HD-2D import settings (64 PPU world / 32 PPU icons, Point filter, Uncompressed,
     /// BottomCenter pivot, FullRect mesh) across Assets/_Project/Art/.
     /// </summary>
     public class HD2DAssetImportPostprocessor : AssetPostprocessor
@@ -57,11 +57,11 @@ namespace SurvivalTerminal.Editor
             {
                 importer.spriteImportMode = SpriteImportMode.Single;
             }
-            importer.spritePixelsPerUnit = 32f;
+            bool isIcon = path.Contains("/Icons/");
+            importer.spritePixelsPerUnit = isIcon ? 32f : 64f;
             importer.alphaIsTransparency = true;
             importer.wrapMode = TextureWrapMode.Clamp;
 
-            bool isIcon = path.Contains("/Icons/");
             var settings = new TextureImporterSettings();
             importer.ReadTextureSettings(settings);
             if (isIcon)
